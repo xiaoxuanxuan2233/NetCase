@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>看清网络问题出在哪一步。</strong><br>
-  输入网址，检查域名解析、端口连接和 HTTPS 证书，了解下一步怎么排查。<br>
+  输入网址，检查域名解析、连接和证书，获取排查建议。<br>
   无需注册，诊断记录保存在本机。
 </p>
 
@@ -80,7 +80,7 @@ Windows 程序未签名。macOS 应用使用临时签名，尚无 Developer ID �
 
 ## 怎样理解结果
 
-[一次实测中](docs/RELEASE_ACCEPTANCE.md)，两个 IPv4 地址都能连接，两个 IPv6 地址都没连上，网站返回了 HTTP 200。这说明当时可以通过 IPv4 打开连接。如果想继续排查 IPv6，可以换一个网络再测一次，对比两份记录。
+在[一次实测](docs/RELEASE_ACCEPTANCE.md)中，两个 IPv4 地址都能连接，两个 IPv6 地址都没连上。网站通过 IPv4 返回了 HTTP 200。如果想继续排查 IPv6，可以换一个网络再测一次，对比两份记录。
 
 DNS、TCP、TLS 和 HTTP 分别检查网站访问的不同环节。DNS 解析成功、TCP 能连接，但 TLS 失败，说明 HTTPS 安全连接未能建立；收到 HTTP 503 则说明服务端已经回应，需要进一步检查网站服务状态。
 

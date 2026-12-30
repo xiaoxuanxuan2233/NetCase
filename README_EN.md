@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>Understand your network, not just test it.</strong><br>
-  Enter a website to check its DNS, connection and certificate. Get a next step based on the results.<br>
+  Enter a URL to find out why a site won’t load and what to try next.<br>
   No account needed. Your history stays on your device.
 </p>
 
