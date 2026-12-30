@@ -11,7 +11,7 @@ from app.analyzers.rules import RULE_VERSION, analyze
 from app.core.targets import addresses_allowed
 from app.diagnostics import commands, dns, http, tcp, tls
 from app.diagnostics.target import parse_target
-from app.models.schemas import DiagnosisInput, DiagnosisRecord, ModuleResult
+from app.models.schemas import DiagnosisInput, DiagnosisRecord, ModuleResult, overall
 
 ORDER = ["dns", "tcp", "tls", "http", "ping", "traceroute"]
 logger = logging.getLogger("netcase")
@@ -29,19 +29,6 @@ def selected_modules(request: DiagnosisInput, scheme: str, is_ip: bool) -> list[
     # HTTP targets retain an explicit unsupported TLS step instead of probing port 80 with TLS.
     del scheme
     return [name for name in ORDER if name in requested]
-
-
-def overall(modules: list[ModuleResult]) -> str:
-    statuses = {m.status for m in modules if m.status != "unsupported"}
-    return (
-        "unsupported"
-        if not statuses
-        else "failed"
-        if "failed" in statuses
-        else "warning"
-        if "warning" in statuses
-        else "success"
-    )
 
 
 async def run(request: DiagnosisInput, on_progress=None) -> DiagnosisRecord:

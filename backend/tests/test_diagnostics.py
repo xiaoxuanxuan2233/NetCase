@@ -49,7 +49,7 @@ def test_dns_failures_are_distinct(monkeypatch, rcode, error):
             "records": {"A": [], "AAAA": [], "CNAME": []},
             "rcode": rcode,
             "response_ms": None,
-            "errors": [],
+            "errors": ["TimeoutError"] if rcode is None else [],
         }
 
     monkeypatch.setattr(dns, "_resolve", fake)
@@ -210,6 +210,9 @@ def test_all_probes_reject_private_dns_without_opt_in(monkeypatch, module):
     result = asyncio.run(run(request))
     assert result.modules[1].status == "unsupported"
     assert result.modules[1].error_type == "LOCAL_OPT_IN_REQUIRED"
+    assert result.status == "warning"
+    assert "跳过" in result.summary
+    assert "允许检测本地网络目标" in result.conclusions[0].next_steps[0]
 
 
 def test_custom_tls_local_opt_in_uses_observed_address(monkeypatch):
@@ -337,3 +340,50 @@ def test_dns_wire_parser_reads_address_cname_and_rcode():
     assert dns._decode(failure, 1234)[0] == 3
     with pytest.raises(ValueError):
         dns._decode(packet, 9999)
+
+
+def test_inapplicable_modules_do_not_hide_missing_tools_or_later_errors():
+    modules = [
+        ModuleResult(name="dns", status="unsupported"),
+        ModuleResult(name="tcp", status="success"),
+    ]
+    assert overall(modules) == "success"
+    modules.append(ModuleResult(name="ping", status="unsupported", error_type="TOOL_NOT_FOUND"))
+    assert overall(modules) == "warning"
+    assert "未执行" in analyze(modules)[0]
+    modules[0] = ModuleResult(name="dns", status="warning", error_type="DNS_PARTIAL")
+    modules.append(ModuleResult(name="tls", status="failed", error_type="TLS_NAME_MISMATCH"))
+    assert "HTTPS" in analyze(modules)[0]
+
+
+@pytest.mark.parametrize(
+    "error,code",
+    [
+        (TimeoutError(), "HTTP_TIMEOUT"),
+        (ssl.SSLError(), "HTTP_TLS_FAILED"),
+        (ConnectionRefusedError(), "HTTP_CONNECT_FAILED"),
+    ],
+)
+def test_http_preserves_final_attempt_failure(monkeypatch, error, code):
+    calls = []
+
+    async def fail(url, address, timeout):
+        calls.append(address)
+        raise error
+
+    monkeypatch.setattr(http, "response_headers", fail)
+    addresses = ["1.1.1.1", "8.8.8.8"]
+    result = asyncio.run(http.diagnose("https://example.com", 1, False, "example.com", addresses))
+    assert calls == addresses and result.error_type == code
+
+
+def test_http_rejected_redirect_does_not_expose_credentials(monkeypatch):
+    async def redirect(*_):
+        return 302, {"location": "https://name:secret@example.org/path?token=hidden"}
+
+    monkeypatch.setattr(http, "response_headers", redirect)
+    result = asyncio.run(http.diagnose("https://example.com", 1, False, "example.com", ["1.1.1.1"]))
+    assert result.error_type == "HTTP_PROTOCOL"
+    assert "secret" not in str(result.evidence) and "hidden" not in str(result.evidence)
+    with pytest.raises(ValueError):
+        http.parse_url("https://example.com:0/")

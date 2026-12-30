@@ -32,6 +32,21 @@ class ModuleResult(StrictModel):
     evidence: dict[str, JsonValue] = Field(default_factory=dict, max_length=40)
 
 
+def overall(modules: list[ModuleResult], *, legacy: bool = False) -> Status:
+    statuses = {module.status for module in modules if module.status != "unsupported"}
+    if not statuses:
+        return "unsupported"
+    if "failed" in statuses:
+        return "failed"
+    if "warning" in statuses:
+        return "warning"
+    # Skipping DNS for an IP or TLS for plain HTTP is expected. A blocked probe
+    # or missing command, however, leaves the requested test incomplete.
+    if not legacy and any(m.status == "unsupported" and m.error_type for m in modules):
+        return "warning"
+    return "success"
+
+
 class Conclusion(StrictModel):
     level: Literal["info", "success", "warning", "error"]
     confidence: Literal["确认", "较可能", "无法判断"]
@@ -67,15 +82,8 @@ class DiagnosisRecord(StrictModel):
     def consistent_modules(self) -> "DiagnosisRecord":
         if len({module.name for module in self.modules}) != len(self.modules):
             raise ValueError("检测模块不能重复")
-        statuses = {module.status for module in self.modules if module.status != "unsupported"}
-        expected = (
-            "unsupported"
-            if not statuses
-            else "failed"
-            if "failed" in statuses
-            else "warning"
-            if "warning" in statuses
-            else "success"
+        expected = overall(
+            self.modules, legacy=self.rule_version in {"unversioned", "rules-1", "rules-2"}
         )
         if self.status != expected:
             raise ValueError("总体状态与模块结果不一致")
@@ -147,7 +155,12 @@ class ReportImport(StrictModel):
         return self
 
 
+class LanguagePreference(StrictModel):
+    language: Literal["zh-CN", "en"]
+
+
 class Settings(StrictModel):
+    language: Literal["zh-CN", "en"] | None = None
     timeout_seconds: float = Field(default=3.0, ge=1.0, le=10.0)
     default_mode: Literal["quick", "full", "custom"] = "quick"
     default_modules: list[ModuleName] = Field(

@@ -15,7 +15,10 @@ ASSIGNMENT = re.compile(
 )
 BEARER = re.compile(r"(?i)\bBearer\s+\S+")
 IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
-IPV6 = re.compile(r"(?<![\w:])\[?(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}\]?(?![\w:])")
+IPV6 = re.compile(
+    r"\[[0-9a-fA-F:.]+(?:%[\w.-]+)?\]|"
+    r"(?<![a-fA-F\d:])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?:%[\w.-]+)?(?![a-fA-F\d:])"
+)
 EXPORT_NOTICE = (
     "敏感字段、URL 查询串和非公网 IP 已不可逆地替换或删除；导入仅保存脱敏快照，"
     "不能恢复原始数据或重新验证检测。分享前仍请检查目标、备注和证据。"
@@ -48,8 +51,6 @@ def redact_text(text: str) -> str:
         except ValueError:
             return matched.group(0)
 
-    text = IPV4.sub(mask_ip, text)
-
     def mask_ipv6(matched: re.Match) -> str:
         value = matched.group(0)
         try:
@@ -58,7 +59,7 @@ def redact_text(text: str) -> str:
         except ValueError:
             return value
 
-    return IPV6.sub(mask_ipv6, text)
+    return IPV4.sub(mask_ip, IPV6.sub(mask_ipv6, text))
 
 
 def scrub(value):
@@ -76,48 +77,79 @@ def scrub(value):
 
 def safe_record(record: DiagnosisRecord) -> dict:
     result = scrub(record.model_dump(mode="json"))
+    # Masks can be longer than the sensitive text. Keep exported snapshots importable
+    # even for a full-length note or target.
+    for field, limit in (
+        ("notes", 1000),
+        ("summary", 500),
+        ("environment", 120),
+        ("rule_version", 64),
+    ):
+        result[field] = result[field][:limit]
+    for module in result["modules"]:
+        module["detail"] = module["detail"][:1000]
+        if module["error_type"]:
+            module["error_type"] = module["error_type"][:120]
+    for item in result["conclusions"]:
+        item["title"] = item["title"][:140]
+        item["knowledge"] = item["knowledge"][:600]
     # A masked IP literal is not a valid Target. Use an explicit, inert placeholder
     # so the redacted snapshot can pass the same strict schema on import.
     try:
         normalize_target(result["target"])
     except ValueError:
-        if "[PRIVATE-IP" not in result["target"]:
-            raise
         result["target"] = "redacted.invalid"
     return result
 
 
 def markdown(record: DiagnosisRecord) -> str:
     data = safe_record(record)
+
+    # Render imported notes, URLs and findings as text, not embedded Markdown or HTML.
+    def plain(value: object) -> str:
+        text = " ".join(str(value).splitlines())
+        return re.sub(r"([\\`*_{}\[\]()#!|~])", r"\\\1", html.escape(text, quote=False))
+
+    def inline_code(value: object) -> str:
+        return " ".join(str(value).splitlines()).replace("`", "ˋ")
+
+    families = data["context"].get("address_families")
+    family_text = (
+        "、".join(families)
+        if isinstance(families, list) and all(isinstance(item, str) for item in families)
+        else ""
+    )
+    resolver = data["context"].get("resolver")
+    resolver_text = resolver.get("resolver", "未记录") if isinstance(resolver, dict) else "未记录"
     source = "用户导入，未重新验证" if record.source == "imported" else "NetCase 本机实际检测"
     lines = [
         "# NetCase 网络诊断报告",
         "",
         f"- 检测时间（UTC）：{data['created_at']}",
-        f"- 目标：`{data['target']}`",
+        f"- 目标：`{inline_code(data['target'])}`",
         f"- 状态：{data['status']}",
         f"- 来源：{source}",
-        f"- 环境：{data['environment']}",
-        f"- 平台：{data['context'].get('platform', '未记录')}",
-        f"- 协议 / 端口：{data['context'].get('protocol', '未记录')} / "
-        f"{data['context'].get('port', '未记录')}",
-        f"- 地址族：{'、'.join(data['context'].get('address_families', [])) or '未记录'}",
-        f"- DNS 解析器：{data['context'].get('resolver', {}).get('resolver', '未记录')}",
-        f"- 规则版本：`{data['rule_version']}`",
+        f"- 环境：{plain(data['environment'])}",
+        f"- 平台：{plain(data['context'].get('platform', '未记录'))}",
+        f"- 协议 / 端口：{plain(data['context'].get('protocol', '未记录'))} / "
+        f"{plain(data['context'].get('port', '未记录'))}",
+        f"- 地址族：{plain(family_text or '未记录')}",
+        f"- DNS 解析器：{plain(resolver_text)}",
+        f"- 规则版本：`{inline_code(data['rule_version'])}`",
     ]
     if data["notes"]:
-        lines.append(f"- 备注：{data['notes']}")
+        lines.append(f"- 备注：{plain(data['notes'])}")
     if data["context"].get("http_resolution"):
-        lines.append(f"- HTTP 地址条件：{data['context']['http_resolution']}")
-    lines += ["", "## 结论", "", data["summary"], "", "## 检测模块", ""]
+        lines.append(f"- HTTP 地址条件：{plain(data['context']['http_resolution'])}")
+    lines += ["", "## 结论", "", plain(data["summary"]), "", "## 检测模块", ""]
     for module in data["modules"]:
         duration = module["duration_ms"] if module["duration_ms"] is not None else "未测量"
         lines += [
             f"### {module['name'].upper()} · {module['status']}",
             "",
             f"- 耗时：{duration} ms",
-            f"- 说明：{module['detail']}",
-            f"- 错误类型：`{module['error_type'] or '无'}`",
+            f"- 说明：{plain(module['detail'])}",
+            f"- 错误类型：`{inline_code(module['error_type'] or '无')}`",
             "",
             "技术证据：",
             "",
@@ -130,13 +162,13 @@ def markdown(record: DiagnosisRecord) -> str:
         lines += ["## 分析与下一步", ""]
         for conclusion in data["conclusions"]:
             lines += [
-                f"### {conclusion['title']}",
+                f"### {plain(conclusion['title'])}",
                 "",
                 f"- 置信程度：{conclusion['confidence']}",
-                f"- 依据：{'；'.join(conclusion['evidence'])}",
-                f"- 可能原因：{'；'.join(conclusion['possible_causes']) or '无足够证据'}",
-                f"- 下一步：{'；'.join(conclusion['next_steps'])}",
-                f"- 网络知识：{conclusion['knowledge']}",
+                f"- 依据：{plain('；'.join(conclusion['evidence']))}",
+                f"- 可能原因：{plain('；'.join(conclusion['possible_causes']) or '无足够证据')}",
+                f"- 下一步：{plain('；'.join(conclusion['next_steps']))}",
+                f"- 网络知识：{plain(conclusion['knowledge'])}",
                 "",
             ]
     lines += [

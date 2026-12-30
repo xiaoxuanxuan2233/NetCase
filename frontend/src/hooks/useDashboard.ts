@@ -4,7 +4,7 @@ import type { DashboardData, Health } from '../types';
 
 export function useDashboard(days: number, revision: number) {
   const [state, setState] = useState<{
-    data: DashboardData | null; health: Health | null; error: string | null; loading: boolean;
+    data: Pick<DashboardData, 'favorites' | 'drafts'> | null; health: Health | null; error: string | null; loading: boolean;
   }>({ data: null, health: null, error: null, loading: true });
   useEffect(() => {
     const abort = new AbortController();
