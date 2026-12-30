@@ -57,6 +57,12 @@ def test_reports_accept_imported_optional_context_shapes(context):
     assert "NetCase" in html_report(record)
 
 
+def test_report_masks_non_host_and_site_local_addresses_without_hiding_public_ips():
+    assert redact_text("224.0.0.1 https://[ff02::1]/") == "[PRIVATE-IP] https://[PRIVATE-IPV6]/"
+    assert redact_text("fec0::1") == "[PRIVATE-IPV6]"
+    assert redact_text("93.184.215.14 2606:4700::1") == "93.184.215.14 2606:4700::1"
+
+
 def test_maximum_length_note_and_private_ipv6_survive_export_import():
     record = fixture_record()
     record.notes = "10.0.0.1 " * 111 + "!"

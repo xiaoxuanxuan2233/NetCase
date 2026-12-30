@@ -6,7 +6,7 @@ import json
 import re
 from urllib.parse import urlsplit, urlunsplit
 
-from app.core.targets import normalize_target
+from app.core.targets import addresses_allowed, normalize_target
 from app.models.schemas import DiagnosisRecord
 
 SENSITIVE = re.compile(r"password|passwd|secret|token|cookie|authorization|api[_-]?key", re.I)
@@ -47,7 +47,7 @@ def redact_text(text: str) -> str:
     def mask_ip(matched: re.Match) -> str:
         try:
             ip = ipaddress.ip_address(matched.group(0))
-            return matched.group(0) if ip.is_global else "[PRIVATE-IP]"
+            return matched.group(0) if addresses_allowed([str(ip)], False) else "[PRIVATE-IP]"
         except ValueError:
             return matched.group(0)
 
@@ -55,7 +55,7 @@ def redact_text(text: str) -> str:
         value = matched.group(0)
         try:
             ip = ipaddress.ip_address(value.strip("[]"))
-            return value if ip.is_global else "[PRIVATE-IPV6]"
+            return value if addresses_allowed([str(ip)], False) else "[PRIVATE-IPV6]"
         except ValueError:
             return value
 

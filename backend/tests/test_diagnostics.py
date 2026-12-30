@@ -9,6 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.analyzers.rules import analyze
+from app.core.targets import addresses_allowed
 from app.diagnostics import commands, dns, http, tcp, tls
 from app.diagnostics.engine import overall, run, selected_modules
 from app.diagnostics.target import parse_target
@@ -113,6 +114,58 @@ def test_http_rejects_redirect_to_local_network(monkeypatch, allow_local):
     )
     assert result.error_type == "ADDRESS_BLOCKED"
     assert len(result.evidence["redirects"]) == 1
+    summary, conclusions = analyze([result])
+    assert "重定向" in summary and "没有收到响应头" not in summary
+    assert "本地" in conclusions[0].evidence[0]
+
+
+@pytest.mark.parametrize(
+    "target", ["224.0.0.1", "ff02::1", "::ffff:224.0.0.1", "::", "255.255.255.255"]
+)
+def test_non_host_addresses_are_never_probe_destinations(target, monkeypatch):
+    calls = []
+
+    async def unexpected(*args):
+        calls.append(args)
+
+    monkeypatch.setattr(commands, "diagnose", unexpected)
+    for allow_local in (False, True):
+        assert not addresses_allowed([target], allow_local)
+        request = DiagnosisInput(
+            target=target, mode="custom", modules=["ping"], allow_local=allow_local
+        )
+        result = asyncio.run(run(request))
+        assert result.status == "unsupported"
+        assert result.modules[0].error_type == "UNSUPPORTED_ADDRESS"
+        assert "单个" in result.summary
+        assert "勾选" not in str(result.conclusions)
+    assert not calls
+
+
+def test_dns_policy_checks_the_entire_answer_before_limiting_probes(monkeypatch):
+    async def mixed(*_):
+        ips = [f"93.184.215.{i}" for i in range(1, 5)] + ["192.168.1.1"]
+        return ModuleResult(name="dns", status="success", evidence={"records": {"A": ips}})
+
+    async def unexpected(*_):
+        raise AssertionError("Do not probe an incomplete selection from mixed DNS results")
+
+    monkeypatch.setattr(dns, "diagnose", mixed)
+    monkeypatch.setattr(tcp, "diagnose", unexpected)
+    result = asyncio.run(run(DiagnosisInput(target="example.com", mode="custom", modules=["tcp"])))
+    assert result.modules[1].error_type == "LOCAL_OPT_IN_REQUIRED"
+    assert result.status == "warning"
+
+
+def test_tcp_partial_result_names_only_the_families_with_evidence():
+    addresses = [
+        {"family": "IPv4", "status": "success"},
+        {"family": "IPv6", "status": "failed"},
+    ]
+    result = ModuleResult(name="tcp", status="warning", evidence={"addresses": addresses})
+    assert analyze([result])[0] == "本次 IPv4 连接成功，IPv6 连接未成功。"
+    result.evidence["addresses"].append({"family": "IPv6", "status": "success"})
+    assert analyze([result])[0] == "部分地址可以连接，部分连接失败。"
 
 
 def test_analysis_uses_evidence_and_specific_next_step():

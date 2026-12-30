@@ -47,7 +47,8 @@ async def addresses(host: str, port: int, timeout: float) -> list[str]:
     infos = await asyncio.wait_for(
         asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM), timeout
     )
-    return list(dict.fromkeys(info[4][0] for info in infos))[:8]
+    # The full set must pass address policy before the per-hop connection limit.
+    return list(dict.fromkeys(info[4][0] for info in infos))
 
 
 async def response_headers(url: str, address: str, timeout: float) -> tuple[int, dict[str, str]]:

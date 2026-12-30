@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from app.analyzers.rules import RULE_VERSION, analyze
-from app.core.targets import addresses_allowed
+from app.core.targets import address_block_reason
 from app.diagnostics import commands, dns, http, tcp, tls
 from app.diagnostics.target import parse_target
 from app.models.schemas import DiagnosisInput, DiagnosisRecord, ModuleResult, overall
@@ -37,6 +37,7 @@ async def run(request: DiagnosisInput, on_progress=None) -> DiagnosisRecord:
     results: list[ModuleResult] = []
     start = time.perf_counter()
     addresses: list[str] = [target.host] if target.is_ip else []
+    blocked = address_block_reason(addresses, request.allow_local) if addresses else None
     connected: str | None = None
     resolver_details: dict = {}
 
@@ -44,16 +45,14 @@ async def run(request: DiagnosisInput, on_progress=None) -> DiagnosisRecord:
         if on_progress:
             on_progress(name, "running", list(results))
         try:
-            if (
-                name != "dns"
-                and addresses
-                and not addresses_allowed(addresses, request.allow_local)
-            ):
+            if name != "dns" and blocked:
                 result = ModuleResult(
                     name=name,
                     status="unsupported",
-                    error_type="LOCAL_OPT_IN_REQUIRED",
-                    detail="目标包含本地或特殊 IP，须明确允许本地目标检测。",
+                    error_type=blocked,
+                    detail="目标包含本地或特殊 IP，须明确允许本地目标检测。"
+                    if blocked == "LOCAL_OPT_IN_REQUIRED"
+                    else "目标包含不指向单个设备的地址，已跳过检测。",
                 )
             elif name == "dns":
                 result = await dns.diagnose(
@@ -69,7 +68,10 @@ async def run(request: DiagnosisInput, on_progress=None) -> DiagnosisRecord:
                 }
                 if not target.is_ip:
                     records = result.evidence.get("records", {})
-                    addresses = records.get("A", [])[:4] + records.get("AAAA", [])[:4]
+                    ipv4, ipv6 = records.get("A", []), records.get("AAAA", [])
+                    if ipv4 or ipv6:
+                        blocked = address_block_reason(ipv4 + ipv6, request.allow_local)
+                    addresses = ipv4[:4] + ipv6[:4]
             elif name == "tcp":
                 result = await tcp.diagnose(
                     target.host, target.port, addresses, request.timeout_seconds

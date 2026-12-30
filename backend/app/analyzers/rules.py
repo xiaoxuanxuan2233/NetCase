@@ -35,6 +35,17 @@ def analyze(modules: list[ModuleResult]) -> tuple[str, list[Conclusion]]:
     tls = by_name.get("tls")
     http = by_name.get("http")
 
+    unsupported = [m.name.upper() for m in modules if m.error_type == "UNSUPPORTED_ADDRESS"]
+    if unsupported:
+        add(
+            "warning",
+            "确认",
+            "目标包含不指向单个设备的地址，已跳过连接检测。",
+            [f"未执行：{'、'.join(unsupported)}。"],
+            [],
+            ["请填写单个设备的 IP 地址或可解析到该设备的域名。"],
+            "组播、受限广播和未指定地址不能用来确认单台设备的连通性。",
+        )
     blocked = [m.name.upper() for m in modules if m.error_type == "LOCAL_OPT_IN_REQUIRED"]
     if blocked:
         add(
@@ -90,10 +101,18 @@ def analyze(modules: list[ModuleResult]) -> tuple[str, list[Conclusion]]:
             "连接失败不能仅凭一次测试归因于防火墙封锁。",
         )
     elif tcp and tcp.status == "warning":
+        attempts = tcp.evidence.get("addresses", [])
+        passed = {a["family"] for a in attempts if a.get("status") == "success"}
+        failed = {a["family"] for a in attempts if a.get("status") == "failed"}
+        title = "部分地址可以连接，部分连接失败。"
+        if passed == {"IPv4"} and failed == {"IPv6"}:
+            title = "本次 IPv4 连接成功，IPv6 连接未成功。"
+        elif passed == {"IPv6"} and failed == {"IPv4"}:
+            title = "本次 IPv6 连接成功，IPv4 连接未成功。"
         add(
             "warning",
             "确认",
-            "部分地址可以连接，部分连接失败。",
+            title,
             [f"TCP：{tcp.detail}"],
             ["不同 IP 或 IPv4/IPv6 路径的可达性可能不同。"],
             ["展开地址明细，核对失败的是哪个 IP 与地址族。"],
@@ -145,11 +164,23 @@ def analyze(modules: list[ModuleResult]) -> tuple[str, list[Conclusion]]:
                 ["查看重定向链与最终 URL。"],
                 "重定向可能导致请求到另一台主机。",
             )
+    elif http and http.error_type == "ADDRESS_BLOCKED":
+        add(
+            "error",
+            "确认",
+            "重定向目标未通过地址检查，已停止请求。"
+            if http.evidence.get("redirects")
+            else "目标未通过地址检查，已停止请求。",
+            [f"HTTP：{http.detail}"],
+            [],
+            ["核对网址和重定向记录，确认访问的是预期网站。"],
+            "即使允许访问本地设备，跨主机重定向也不能自动访问本地地址。",
+        )
     elif http and http.status == "failed":
         add(
             "error",
             "确认",
-            "HTTP 请求没有收到响应头。",
+            "HTTP 请求未能完成。",
             [f"HTTP：{http.detail}"],
             ["连接、TLS 或服务端响应阶段都可能发生错误。"],
             ["对照 DNS、TCP 和 TLS 模块查看故障出现在哪一层。"],
