@@ -1,7 +1,17 @@
-# Dependency and license review (source preview)
+# Dependency and license review
 
-The runtime dependencies in the local lockfiles are FastAPI, Pydantic, SQLAlchemy and Uvicorn for Python; React, React DOM and Lucide for the browser. Package metadata in this workspace reports MIT for FastAPI, Pydantic, SQLAlchemy, React, React DOM and Lucide; Uvicorn and Starlette report BSD-3-Clause. Frontend installed packages include MIT, ISC, BSD, Apache-2.0 and some build-only packages with MPL-2.0, CC-BY-4.0, BlueOak-1.0.0 or CC0-1.0 metadata (notably Lightning CSS and browser support data). No incompatible copyleft runtime dependency was identified in this local review.
+The [project license](../LICENSE) covers NetCase. Third-party components retain their own terms. Each release package has a matching `THIRD_PARTY_NOTICES.txt` download and contains the notices inside the application.
 
-This is an initial metadata inspection, not a complete legal opinion or shipped-artifact audit. Before a public tagged release, regenerate license inventories from the exact lockfiles in a clean install, review third-party notices and any distributed assets, confirm the project owner/copyright holder, and approve the proposed MIT license. Update both lockfiles and this document when dependencies change.
+## What the build checks
 
-The macOS and Linux desktop controller uses Python's bundled Tk/Tcl, collected by PyInstaller's standard hooks. Linux AppImages use the upstream AppImage type2 runtime (MIT, with linked third-party components including LGPL libfuse). Its upstream notice and source links are included in `packaging/licenses/AppImage-runtime.txt` and inside the AppImage. The build-only appimagetool is not bundled into NetCase. Both downloaded build tools and runtime are pinned by SHA-256 in `packaging/fetch_appimage_tools.py`; changing them requires reviewing the new upstream artifacts and notices.
+- [Python](../backend/uv.lock) uses the locked production dependencies of FastAPI, Pydantic, SQLAlchemy and Uvicorn. The collector follows installed dependencies for the current platform and includes their license texts.
+- [Browser](../frontend/package-lock.json) dependencies include React, React DOM, their runtime dependencies and Lucide. The collector checks installed versions against the lockfile. The Lucide text includes the ISC license and an MIT notice for icons derived from Feather.
+- The build uses CPython 3.12 and includes incorporated software notices. macOS and Linux also ship Tcl/Tk. The [notice manifest](../packaging/licenses/sources.json) records upstream URLs, accepted runtime versions and SHA-256 digests. The reviewed 8.6, 9.0 and 9.1 Tcl/Tk notices have matching text for each component. The desktop build records the runtime versions and includes installed notices when available.
+- The PyInstaller notices cover its GPL bootloader exception and Apache-2.0 runtime hooks.
+- Linux ships the [AppImage type 2 runtime](../packaging/licenses/AppImage-runtime.txt), including notices for linked libraries such as libfuse. The build-only appimagetool stays outside the package. [The fetcher](../packaging/fetch_appimage_tools.py) verifies both downloads against pinned SHA-256 values.
+
+## Updating dependencies
+
+Use clean installs from both lockfiles. Run the tests, review dependency advisories and build on each target OS. [The notice collector](../packaging/third_party_notices.py) runs as part of packaging. Compare the generated notices with each package and the upstream distribution when a runtime changes. Review any changed download or license text before updating a digest or adding a runtime version.
+
+These checks document the release inputs and their notices. They do not establish legal compliance for modified distributions.

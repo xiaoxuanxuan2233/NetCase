@@ -22,8 +22,8 @@ async function choose(label: RegExp, option: string) {
 }
 
 async function showMoreOptions() {
-  const summary = screen.getByText('更多选项').closest('summary')!;
-  if (!(summary.parentElement as HTMLDetailsElement).open) await userEvent.click(summary);
+  const button = screen.getByRole('button', { name: '更多选项' });
+  if (button.getAttribute('aria-expanded') === 'false') await userEvent.click(button);
 }
 
 const settings: Settings = { theme: 'light', timeout_seconds: 3, default_mode: 'quick',
@@ -143,6 +143,23 @@ describe('app shell', () => {
 });
 
 describe('diagnosis flow', () => {
+  it('clears and refocuses only the target, preserving the chosen mode and port', async () => {
+    vi.spyOn(api, 'settings').mockResolvedValue(settings);
+    const start = vi.spyOn(api, 'startDiagnosis');
+    render(<NewDiagnosisPage initialTarget="example.com" onComplete={vi.fn()} onBack={vi.fn()} />);
+    await choose(/检测模式/, '完整诊断');
+    await showMoreOptions();
+    await userEvent.type(screen.getByRole('spinbutton', { name: /端口/ }), '8443');
+    await userEvent.click(screen.getByRole('button', { name: '更多选项' }));
+    await userEvent.click(screen.getByRole('button', { name: '清空地址' }));
+    const target = screen.getByRole('textbox', { name: '域名、IP 或网址' });
+    expect(target).toHaveFocus();
+    expect(target).toHaveValue('');
+    expect(screen.getByRole('button', { name: '检测模式 完整诊断' })).toHaveAccessibleDescription(/网页响应/);
+    expect(screen.getByText('端口 8443')).toBeVisible();
+    expect(start).not.toHaveBeenCalled();
+  });
+
   it('clears a redundant comparison and makes non-default access visible when collapsed', async () => {
     vi.spyOn(api, 'settings').mockResolvedValue(settings);
     render(<NewDiagnosisPage initialTarget="example.com" onComplete={vi.fn()} onBack={vi.fn()} />);
@@ -219,7 +236,7 @@ describe('diagnosis flow', () => {
       drafts: saved ? [{ id: 'draft-1', target: 'example.com', port: 8443, mode: 'full', created_at: record.created_at }] : [] }));
     vi.spyOn(api, 'draft').mockImplementation(async () => { saved = true; });
     render(<App />);
-    await userEvent.type(screen.getByPlaceholderText('example.com 或 https://example.com'), 'example.com');
+    await userEvent.type(screen.getByRole('textbox', { name: '域名、IP 或网址' }), 'example.com');
     await showMoreOptions();
     await userEvent.type(screen.getByRole('spinbutton', { name: /端口/ }), '8443');
     await choose(/检测模式/, '完整诊断');
@@ -268,7 +285,7 @@ describe('diagnosis flow', () => {
     vi.spyOn(api, 'settings').mockResolvedValue(settings);
     const start = vi.spyOn(api, 'startDiagnosis').mockResolvedValue({ id: 'job-1', status: 'pending', modules: {} });
     render(<NewDiagnosisPage initialTarget="" onComplete={vi.fn()} onBack={vi.fn()} />);
-    fireEvent.change(screen.getByPlaceholderText('example.com 或 https://example.com'),
+    fireEvent.change(screen.getByRole('textbox', { name: '域名、IP 或网址' }),
       { target: { value: 'https://alice:secret@example.com' } });
     await userEvent.click(screen.getByRole('button', { name: /开始诊断/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('仅支持不含账号密码');
@@ -335,6 +352,16 @@ describe('diagnosis flow', () => {
 });
 
 describe('history and result', () => {
+  it('shows the main finding once and puts the next step ahead of technical evidence', () => {
+    const [finding] = record.conclusions!;
+    render(<DiagnosisResultPage record={{ ...record, summary: finding.title }}
+      onHistory={vi.fn()} onEditTarget={vi.fn()} onUpdated={vi.fn()} />);
+    expect(screen.getAllByText(finding.title)).toHaveLength(1);
+    expect(screen.getByText(finding.confidence)).toBeInTheDocument();
+    const step = screen.getByText(finding.next_steps[0]);
+    expect(step.compareDocumentPosition(screen.getByText(finding.evidence[0])) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it.each(['runtime', 'imported'] as const)('edits only locally measured targets and never reruns a %s result automatically', async source => {
     vi.spyOn(api, 'dashboard').mockResolvedValue(emptyDashboard(7));
     vi.spyOn(api, 'health').mockResolvedValue({ version: '0.1.0', platform: 'Windows', engine_available: true });

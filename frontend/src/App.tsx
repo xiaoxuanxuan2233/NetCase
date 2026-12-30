@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Clock3, FileClock, Languages, Menu, Plus, Settings2, Star, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, CodeXml, FileClock, History, Languages, Menu, Plus, Settings2, Star, Trash2, X } from 'lucide-react';
 import { api, isPreview } from './services/api';
 import { formatDate, modeName } from './services/format';
 import { useDashboard } from './hooks/useDashboard';
@@ -150,7 +150,7 @@ function NetCaseApp() {
   }
   const navItems = [
     { view: 'diagnose' as const, label: t('新建诊断', 'New diagnosis'), icon: Plus },
-    { view: 'history' as const, label: t('历史记录', 'History'), icon: Clock3 },
+    { view: 'history' as const, label: t('历史记录', 'History'), icon: History },
     { view: 'saved' as const, label: t('收藏与草稿', 'Saved'), icon: Star },
     { view: 'settings' as const, label: t('设置', 'Settings'), icon: Settings2 },
   ];
@@ -165,15 +165,19 @@ function NetCaseApp() {
       <Logo /><nav>{navItems.map(({ view, label, icon: Icon }) => <button key={view}
         className={`nav-item ${location.view === view ? 'active' : ''}`} aria-current={location.view === view ? 'page' : undefined}
         onClick={() => view === 'diagnose' ? start() : navigate(view)}><Icon size={18} />{label}</button>)}</nav>
-      <a className="nav-item project-link" href="https://github.com/xiaoxuanxuan2233/NetCase" target="_blank" rel="noreferrer">GitHub<ArrowUpRight size={16} /></a>
+      <a className="nav-item project-link" href="https://github.com/xiaoxuanxuan2233/NetCase" target="_blank" rel="noreferrer">
+        <CodeXml size={18} />GitHub<ArrowUpRight size={15} /></a>
     </aside>
     <div className="main-shell"><header className="topbar">
       <button ref={menuButton} className="icon-button mobile-menu" aria-label={t('打开导航', 'Open navigation')}
         aria-expanded={menu} aria-controls="main-navigation" onClick={() => setMenu(value => !value)}><Menu size={21} /></button>
-      <label className="language-switch"><Languages size={18} /><span>语言 / Language</span>
-        <select aria-label="语言 / Language" value={language} onChange={e => changeLanguage(e.target.value === 'en' ? 'en' : 'zh-CN')}>
-          <option value="zh-CN">简体中文</option><option value="en">English</option>
-        </select></label>
+      <label className="language-switch"><Languages size={17} /><span>语言 / Language</span>
+        <span className="language-choice">
+          <select aria-label="语言 / Language" value={language} onChange={e => changeLanguage(e.target.value === 'en' ? 'en' : 'zh-CN')}>
+            <option value="zh-CN">简体中文</option><option value="en">English</option>
+          </select><ChevronDown size={14} aria-hidden="true" />
+        </span>
+      </label>
     </header>
     <main id="main" ref={main} tabIndex={-1} className={`main-content ${location.view === 'diagnose' ? 'main-diagnosis' : ''}`}>
       {state.error && <div className="service-error" role="alert"><span>{t('本地服务未连接：', 'Local service unavailable: ')}{state.error}</span>

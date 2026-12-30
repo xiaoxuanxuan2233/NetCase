@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, CircleX, Globe2, ListChecks, LoaderCircle, ScanLine, SlidersHorizontal, Zap } from 'lucide-react';
 import { api } from '../services/api';
 import { validateTarget } from '../services/format';
 import type { DiagnosisInput, DiagnosisRecord, Draft, Job, ModuleName, Mode } from '../types';
@@ -34,6 +34,8 @@ export function NewDiagnosisPage({ initialTarget, initialDraft, onComplete, onBa
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'start' | 'draft' | null>(null);
   const [notice, setNotice] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
   const [pollFailed, setPollFailed] = useState(false);
   const [pollAttempt, setPollAttempt] = useState(0);
   const changed = useRef({ mode: false, modules: false, timeout: false });
@@ -145,29 +147,58 @@ export function NewDiagnosisPage({ initialTarget, initialDraft, onComplete, onBa
     failed: t('失败', 'Failed'), unsupported: t('未能检测', 'Unavailable'),
   };
 
+  const ModeIcon = mode === 'quick' ? Zap : mode === 'full' ? ScanLine : ListChecks;
+  const selectedOptions = [
+    port && t(`端口 ${port}`, `Port ${port}`),
+    resolver !== 'system' && resolverOptions.find(item => item.value === resolver)?.label,
+    comparison && t(`对比 ${comparison === 'google' ? 'Google' : 'Cloudflare'}`, `Compare ${comparison === 'google' ? 'Google' : 'Cloudflare'}`),
+    local && t('已允许本地目标', 'Local targets allowed'),
+  ].filter(Boolean).join(' · ');
+
   return <div className="interior-page diagnosis-page">
-    <div className="diagnosis-intro"><h1>{t('检查网络连接', 'Check your connection')}</h1></div>
+    <div className="diagnosis-intro">
+      <svg className="signal-mark" aria-hidden="true" viewBox="0 0 152 46" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 24h31m82 0h31" strokeDasharray=".1 6" opacity=".4" />
+        <path d="M39 24h14q3 0 5-4l2-5q2-5 4 0l7 21q2 6 4 0l9-29q2-6 4 0l5 13q1.5 4 5 4h15" />
+        <circle cx="38" cy="24" r="3.4" /><circle cx="114" cy="24" r="3.4" />
+      </svg>
+      <h1>{t('检查网络连接', 'Check your connection')}</h1>
+      <label htmlFor="diagnosis-target">{t('输入域名、IP 或网址，查看连接在哪一步出问题。', 'Enter a domain, IP address or URL to see where the connection breaks.')}</label>
+    </div>
     <form className="diagnostic-form" onSubmit={start}>
       <div className="form-body">
-        <label className="field-label" htmlFor="diagnosis-target">{t('域名、IP 或网址', 'Domain, IP address or URL')}</label>
-        <div className="target-entry">
-          <input id="diagnosis-target" required value={target} onChange={event => { setTarget(event.target.value); setNotice(''); }}
-            placeholder={t('example.com 或 https://example.com', 'example.com or https://example.com')}
-            maxLength={2048} spellCheck={false} autoComplete="off" disabled={locked} autoFocus />
-          <button className="button primary" type="submit" disabled={locked}>
-            {busy === 'start' ? t('正在开始…', 'Starting…') : jobId ? t('正在诊断', 'Checking…') : t('开始诊断', 'Start check')}
-            <ArrowRight size={17} aria-hidden="true" />
-          </button>
+        <div className="diagnosis-box">
+          <div className="target-entry">
+            <Globe2 size={21} aria-hidden="true" />
+            <input id="diagnosis-target" ref={input} required value={target} aria-label={t('域名、IP 或网址', 'Domain, IP address or URL')}
+              onChange={event => { setTarget(event.target.value); setNotice(''); setError(''); }}
+              placeholder={t('例如 example.com', 'e.g. example.com')}
+              maxLength={2048} spellCheck={false} autoComplete="off" autoCapitalize="none" enterKeyHint="go" disabled={locked} autoFocus />
+            {target && !locked && <button type="button" className="icon-button clear-target" aria-label={t('清空地址', 'Clear address')}
+              onClick={() => { setTarget(''); setError(''); setNotice(''); input.current?.focus(); }}><CircleX size={17} /></button>}
+          </div>
+          <div className="diagnosis-controls">
+            <ChoiceSelect label={t('检测模式', 'Check mode')} value={mode} disabled={locked} icon={<ModeIcon size={16} aria-hidden="true" />} describedBy="mode-hint"
+              onChange={value => { changed.current.mode = true; setMode(value as Mode); }} options={[
+                { value: 'quick', label: t('快速检查', 'Quick check'), description: t('检查域名解析、端口连接和 HTTPS 证书。适合先排查常见问题。', 'Check DNS, port connectivity and HTTPS certificates. A good place to start.') },
+                { value: 'full', label: t('完整诊断', 'Full diagnosis'), description: t('运行所有适用检查，包括网页响应、Ping 和路由追踪，耗时较长。', 'Run all applicable checks, including HTTP, Ping and traceroute. Takes longer.') },
+                { value: 'custom', label: t('自定义', 'Custom'), description: t('自行选择要运行的检查项目。', 'Choose exactly which checks to run.') },
+              ]} />
+            <button type="button" className="options-toggle" aria-expanded={expanded} aria-controls="advanced-options"
+              onClick={() => setExpanded(open => !open)}>
+              <SlidersHorizontal size={16} aria-hidden="true" /><span>{t('更多选项', 'More options')}</span>
+            </button>
+            <button className="button primary start-check" type="submit" disabled={locked}>
+              {busy === 'start' ? t('正在开始…', 'Starting…') : job?.status === 'failed' ? t('检测失败', 'Check failed')
+                : pollFailed ? t('进度中断', 'Update paused') : jobId ? t('正在诊断', 'Checking…') : t('开始诊断', 'Start check')}
+              {locked && !pollFailed && job?.status !== 'failed'
+                ? <LoaderCircle size={17} className="checking-icon" aria-hidden="true" />
+                : <ArrowRight size={17} aria-hidden="true" />}
+            </button>
+          </div>
         </div>
-        <div className="diagnosis-controls">
-          <ChoiceSelect label={t('检测模式', 'Check mode')} value={mode} disabled={locked}
-            onChange={value => { changed.current.mode = true; setMode(value as Mode); }} options={[
-              { value: 'quick', label: t('快速检查', 'Quick check'), description: t('检查域名解析、端口连接和 HTTPS 证书。适合先排查常见问题。', 'Check DNS, port connectivity and HTTPS certificates. A good place to start.') },
-              { value: 'full', label: t('完整诊断', 'Full diagnosis'), description: t('运行所有适用检查，包括网页响应、Ping 和路由追踪，耗时较长。', 'Run all applicable checks, including HTTP, Ping and traceroute. Takes longer.') },
-              { value: 'custom', label: t('自定义', 'Custom'), description: t('自行选择要运行的检查项目。', 'Choose exactly which checks to run.') },
-            ]} />
-        </div>
-        <p className="mode-description">{mode === 'quick'
+        {!expanded && selectedOptions && <p className="active-options">{selectedOptions}</p>}
+        <p className="mode-description" id="mode-hint">{mode === 'quick'
           ? t('先检查域名解析、端口连接与 HTTPS 证书。', 'Start with DNS, port connectivity and HTTPS certificates.')
           : mode === 'full'
             ? t('增加网页响应、Ping 与路由追踪，检测时间较长。', 'Add HTTP, Ping and traceroute checks. Takes longer.')
@@ -182,24 +213,18 @@ export function NewDiagnosisPage({ initialTarget, initialDraft, onComplete, onBa
           </div>)}</div>
         </fieldset>}
 
-        <details className="advanced-options"><summary><span>{t('更多选项', 'More options')}</span>
-          <span className="active-options">{[
-            port && t(`端口 ${port}`, `Port ${port}`),
-            resolver !== 'system' && resolverOptions.find(item => item.value === resolver)?.label,
-            comparison && t(`对比 ${comparison === 'google' ? 'Google' : 'Cloudflare'}`, `Compare ${comparison === 'google' ? 'Google' : 'Cloudflare'}`),
-            local && t('已允许本地目标', 'Local targets allowed'),
-          ].filter(Boolean).join(' · ')}</span></summary>
+        <div className="advanced-options" id="advanced-options" hidden={!expanded}>
           <div className="field-grid">
             <label className="field-label">{t('端口（可选）', 'Port (optional)')}
               <input className="plain-input" type="number" min={1} max={65535} step={1} value={port}
-                aria-label={t('端口（可选）', 'Port (optional)')} aria-describedby="port-help"
+                aria-label={t('端口（可选）', 'Port (optional)')} aria-describedby="port-help" onInvalid={() => setExpanded(true)}
                 onChange={event => setPort(event.target.value)} placeholder={t('自动选择', 'Automatic')} disabled={locked} />
               <small className="selection-help" id="port-help">{t('留空时按网址协议选择端口，例如 HTTPS 使用 443。', 'Leave blank to use the protocol’s port, such as 443 for HTTPS.')}</small>
             </label>
             <ChoiceSelect label={t('单步超时', 'Timeout per step')} value={String(timeout)} disabled={locked}
               onChange={value => { changed.current.timeout = true; setTimeoutValue(Number(value)); }}
-              options={[1, 2, 3, 5, 8, 10].map(value => ({ value: String(value), label: t(`${value} 秒`, `${value} seconds`),
-                description: t(`每次连接最多等待 ${value} 秒。较长时间适合响应慢的网络。`, `Wait up to ${value} seconds for each connection. Longer waits can help on slower networks.`) }))} />
+              options={[1, 2, 3, 5, 8, 10].map(value => ({ value: String(value), label: t(`${value} 秒`, value === 1 ? '1 second' : `${value} seconds`),
+                description: t('网络响应慢时，可适当延长等待时间。', 'Allow more time for each connection on slower networks.') }))} />
           </div>
           <div className="field-grid">
             <ChoiceSelect label={t('主 DNS 解析器', 'DNS resolver')} value={resolver} disabled={locked}
@@ -230,7 +255,7 @@ export function NewDiagnosisPage({ initialTarget, initialDraft, onComplete, onBa
             {mode !== 'custom' && <button type="button" className="text-button" disabled={locked} onClick={() => void saveDraft()}>{busy === 'draft' ? t('正在保存…', 'Saving…') : t('保存草稿', 'Save draft')}</button>}
             <button type="button" className="text-button muted" onClick={onBack}>{t('查看已保存的目标', 'View saved targets')}</button>
           </div>
-        </details>
+        </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {pollFailed && <button type="button" className="text-button" onClick={() => {
           setError(''); setPollFailed(false); setPollAttempt(value => value + 1);

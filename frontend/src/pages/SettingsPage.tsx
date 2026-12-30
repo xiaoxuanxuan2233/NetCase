@@ -79,8 +79,8 @@ export function SettingsPage({ platform, onTheme, onCleared }: {
         <div className="settings-body">
           <ChoiceSelect id="settings-timeout" label={t('单步超时时间', 'Timeout per test')} value={String(value.timeout_seconds)} disabled={busy}
             onChange={seconds => update({ timeout_seconds: Number(seconds) })} options={[1, 2, 3, 5, 8, 10].map(seconds => ({
-              value: String(seconds), label: t(`${seconds} 秒`, `${seconds} seconds`),
-              description: t(`每个检测步骤最多等待 ${seconds} 秒；较慢的网络可适当增加。`, `Wait up to ${seconds} seconds per test. Increase this for slower networks.`),
+              value: String(seconds), label: t(`${seconds} 秒`, seconds === 1 ? '1 second' : `${seconds} seconds`),
+              description: t('网络响应慢时，可适当延长等待时间。', 'Allow more time for each connection on slower networks.'),
             }))} />
           <ChoiceSelect id="settings-mode" label={t('默认模式', 'Default mode')} value={value.default_mode} disabled={busy}
             onChange={mode => update({ default_mode: mode as Settings['default_mode'] })} options={[

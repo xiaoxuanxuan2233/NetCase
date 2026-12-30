@@ -5,7 +5,7 @@ import { statusLabel } from '../services/format';
 import { useI18n } from '../i18n';
 
 export function Logo() {
-  return <div className="brand">NetCase</div>;
+  return <div className="brand"><img src="/favicon.svg" alt="" width="32" height="32" />NetCase</div>;
 }
 export function StatusPill({ status }: { status: Status }) {
   const { t } = useI18n();

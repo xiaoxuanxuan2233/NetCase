@@ -1,49 +1,51 @@
-# NetCase v0.1.0 Preview 2
+# NetCase v0.1.0
 
-| 平台 / Platform | 下载 / Download |
-| --- | --- |
-| Windows x64 | [EXE](https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0-preview.2/NetCase-0.1.0-preview.2-windows-x64.exe) |
-| macOS Apple Silicon | [DMG](https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0-preview.2/NetCase-0.1.0-preview.2-macos-arm64.dmg) |
-| macOS Intel | [DMG](https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0-preview.2/NetCase-0.1.0-preview.2-macos-x64.dmg) |
-| Linux x64 | [AppImage](https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0-preview.2/NetCase-0.1.0-preview.2-linux-x64.AppImage) |
+输入网址，按回车即可检查连接。NetCase 会根据检测结果解释问题，并建议下一步怎么排查。无需账号，记录保存在本机。
 
-NetCase 是本地网络诊断工具，提供 DNS、TCP、TLS、HTTP、Ping 和路由追踪，支持中文解释、历史对比及脱敏报告。无需账号、云服务或单独安装 Python / Node.js。
+Enter a website and press Enter to check the connection. NetCase explains what happened and suggests a next step. No account is required. Your history stays on your device.
 
-NetCase checks DNS, TCP, TLS, HTTP, Ping, and routes, with Chinese explanations, local history, comparisons, and redacted reports. No account, cloud service, or separate Python / Node.js installation is required.
+[中文指南](https://github.com/xiaoxuanxuan2233/NetCase/blob/v0.1.0/README.md) · [English guide](https://github.com/xiaoxuanxuan2233/NetCase/blob/v0.1.0/README_EN.md) · [文件校验 / Verify downloads](https://github.com/xiaoxuanxuan2233/NetCase/blob/v0.1.0/docs/NATIVE_PACKAGES.md#核对下载) · [验收记录 / Test record](https://github.com/xiaoxuanxuan2233/NetCase/blob/v0.1.0/docs/RELEASE_ACCEPTANCE.md)
 
-## 运行 / Run
+## 下载 / Download
 
-- **Windows**：双击 EXE。Open the downloaded EXE.
-- **macOS**：打开 DMG，将 NetCase 拖入 Applications 后启动。Open the DMG, drag NetCase into Applications, then launch it.
-- **Linux**：赋予 AppImage 执行权限后运行。Make the AppImage executable, then run it:
+| 平台 / Platform | 下载 / Download | 启动 / Launch |
+| --- | --- | --- |
+| Windows x64 | [EXE](https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0/NetCase-0.1.0-windows-x64.exe) | 双击运行。Open the EXE. |
+| macOS Apple Silicon | [DMG](https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0/NetCase-0.1.0-macos-arm64.dmg) | 拖入“应用程序”后打开。Drag to Applications and open. |
+| macOS Intel | [DMG](https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0/NetCase-0.1.0-macos-x64.dmg) | 拖入“应用程序”后打开。Drag to Applications and open. |
+| Linux x64 | [AppImage](https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0/NetCase-0.1.0-linux-x64.AppImage) | 允许执行后打开。Make executable and open. |
 
-  ```bash
-  chmod +x NetCase-0.1.0-preview.2-linux-x64.AppImage
-  ./NetCase-0.1.0-preview.2-linux-x64.AppImage
-  ```
+各平台的 `.sha256` 校验文件和第三方许可声明见下方 Assets。每个版本都已包含运行环境。
 
-macOS 和 Linux 会显示一个启动控制窗口，并打开浏览器。关闭控制窗口或选择“退出 NetCase”会停止服务；历史记录留在用户数据目录。Closing the desktop controller stops the local service; history remains in your user data directory.
+The Assets section includes a `.sha256` file and third-party notices for each package. The runtime is bundled.
 
-Windows 程序未签名；macOS 应用仅做临时签名，未经 Developer ID 签名及 Apple 公证。Linux 包在 Ubuntu 22.04 上构建，图形窗口需要桌面环境。若 FUSE 不可用，可加 `--appimage-extract-and-run` 运行；无图形环境可再加 `--no-gui`。
+## 第一次使用
 
-Windows binaries are unsigned. macOS apps are ad-hoc signed, without Developer ID signing or Apple notarization. Linux builds target Ubuntu 22.04+ compatible glibc environments. Use `--appimage-extract-and-run` when FUSE is unavailable, and `--no-gui` for terminal use.
+1. 等浏览器打开，输入 `example.com`，保留“快速检查”，按回车。
+2. 查看结论和证据。需要检查网页响应、Ping 或路由时，可切换到“完整诊断”。每个选项都有简短说明。
+3. 退出时，在 Windows 启动终端按 `Ctrl+C`，或关闭 macOS 和 Linux 的启动控制窗口。仅关闭浏览器会保留本地服务。
 
-旧 ZIP 和 tar.gz 仍保留在附件中，SHA-256 校验文件与各安装包一起提供。Earlier folder archives remain available, alongside checksums for each download.
+**本版改进** 包括置顶的语言切换、窄屏布局、分批恢复 JSON 报告和进度读取重试。系统 DNS 降级、部分地址连接失败和无法执行的检查会明确标注。复制摘要与导出报告使用相同的脱敏处理，分享前仍请核对备注等内容。
 
-## Preview 2 修复 / Fixes
+界面支持中英文，检测证据和分析结论保留中文。服务只监听本机 `127.0.0.1`。默认使用系统 DNS，检测内网目标或选用公共 DNS 需要主动开启。Ping 和路由追踪受系统权限及网络环境影响。
 
-- 自定义 TLS 检测与其他连接模块统一执行本地地址访问控制。Custom TLS checks respect local-address opt-in.
-- 脱敏 JSON 报告可以重新导入，已移除的数据不可恢复。Redacted JSON reports can be imported without restoring removed data.
-- HTTP 首次连接沿用本次 DNS 的地址；跨主机重定向单独解析和校验。Initial HTTP requests use the diagnosis DNS results; cross-host redirects are resolved and checked separately.
+## First check
 
-## 验证与限制 / Validation and limits
+1. When your browser opens, enter `example.com`, leave **Quick check** selected and press Enter.
+2. Read the findings and expand the evidence. Choose **Full diagnosis** for HTTP, Ping and traceroute. Each option has a short explanation.
+3. To quit, press `Ctrl+C` in the Windows launch terminal or close the desktop controller on macOS or Linux. Closing the browser alone leaves the service running.
 
-DMG 经过挂载、复制和独立目录运行检查；AppImage 经过独立目录的 extract-and-run 检查。两者都验证本地 API、网页资源、控制窗口启动和退出。各平台执行单元测试、Lint、TypeScript 检查和前端构建。真实网络与系统安全提示仍需在实际设备上验证。
+**Highlights** include a language switch at the top, a layout for narrow screens, batch JSON recovery and retryable progress updates. Results identify DNS fallback, partial connection failures and skipped checks. Copied summaries and exports share the same redaction rules. Review notes and other details before sharing.
 
-DMG checks mount and relocate the app. AppImage checks use extract-and-run from an isolated directory. Both verify the API, web UI, desktop startup, and shutdown. Native runners also run tests, lint, TypeScript checks, and the frontend build. Real network conditions and downloaded-file security prompts need testing on actual devices.
+The interface supports English and Chinese. Diagnostic evidence and findings remain in Chinese. The service listens only on `127.0.0.1`. Public DNS providers and local targets require opt-in. Ping and traceroute depend on system permissions and network conditions.
 
-每次只诊断用户指定的单个目标。公开 DNS 和本地目标需要主动选择；HTTP 只读取诊断所需的响应头，最多跟随五次重定向。Ping 和路由追踪依赖系统工具与权限。
+## 平台说明 / Platform notes
 
-Only one explicit target is diagnosed per job. Public resolvers and local addresses require opt-in. HTTP checks headers with at most five redirects. Ping and traceroute depend on OS tools and permissions.
+Windows 程序未签名。macOS 应用使用临时签名，尚无 Developer ID 签名和 Apple 公证。Linux 包在 Ubuntu 22.04 上构建，需要兼容的 glibc。FUSE 不可用时可加 `--appimage-extract-and-run`，无图形环境时可加 `--no-gui`。
 
-Windows EXE build source: `e715e0f06a3c5bd3ed6cdc68199e8aeaf871e887`.
+Windows binaries are unsigned. macOS builds use an ad-hoc signature without Developer ID signing or Apple notarization. Linux builds target a glibc environment compatible with Ubuntu 22.04. Use `--appimage-extract-and-run` if FUSE is unavailable and `--no-gui` for terminal use.
+
+```bash
+chmod +x NetCase-0.1.0-linux-x64.AppImage
+./NetCase-0.1.0-linux-x64.AppImage
+```

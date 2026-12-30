@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 
 export interface ChoiceOption {
@@ -14,10 +14,12 @@ export interface ChoiceSelectProps {
   options: ChoiceOption[];
   disabled?: boolean;
   id?: string;
+  icon?: ReactNode;
+  describedBy?: string;
 }
 
 /** Descriptions are shown only while the user is choosing an option. */
-export function ChoiceSelect({ label, value, onChange, options, disabled = false, id }: ChoiceSelectProps) {
+export function ChoiceSelect({ label, value, onChange, options, disabled = false, id, icon, describedBy }: ChoiceSelectProps) {
   const generatedId = useId();
   const controlId = id ?? generatedId;
   const labelId = `${controlId}-label`;
@@ -89,7 +91,7 @@ export function ChoiceSelect({ label, value, onChange, options, disabled = false
     <span className="choice-label" id={labelId}>{label}</span>
     <button type="button" className="choice-trigger" id={controlId} ref={trigger}
       aria-labelledby={`${labelId} ${valueId}`} aria-haspopup="listbox" aria-expanded={visible}
-      aria-controls={visible ? menuId : undefined} disabled={disabled || !options.length}
+      aria-controls={visible ? menuId : undefined} aria-describedby={describedBy} disabled={disabled || !options.length}
       onClick={() => visible ? setOpen(false) : show()}
       onKeyDown={event => {
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -97,7 +99,7 @@ export function ChoiceSelect({ label, value, onChange, options, disabled = false
           show();
         }
       }}>
-      <span id={valueId}>{options[selected]?.label ?? value}</span><ChevronDown size={16} aria-hidden="true" />
+      {icon}<span id={valueId}>{options[selected]?.label ?? value}</span><ChevronDown size={16} aria-hidden="true" />
     </button>
     {visible && <div className="choice-menu" id={menuId} role="listbox" aria-labelledby={labelId}
       aria-activedescendant={`${controlId}-option-${activeIndex}`} tabIndex={-1} ref={menu} onKeyDown={navigate}>

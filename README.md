@@ -1,43 +1,61 @@
-# NetCase
+<h1 align="center"><img src="frontend/public/favicon.svg" width="36" height="36" align="center" alt=""> NetCase</h1>
 
-| 平台 / Platform | 下载 / Download |
-| --- | --- |
-| Windows x64 | [EXE](https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0-preview.2/NetCase-0.1.0-preview.2-windows-x64.exe) |
-| macOS Apple Silicon | [DMG](https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0-preview.2/NetCase-0.1.0-preview.2-macos-arm64.dmg) |
-| macOS Intel | [DMG](https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0-preview.2/NetCase-0.1.0-preview.2-macos-x64.dmg) |
-| Linux x64 | [AppImage](https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0-preview.2/NetCase-0.1.0-preview.2-linux-x64.AppImage) |
+<p align="center">
+  <strong>看清网络问题出在哪一步。</strong><br>
+  输入网址，检查域名解析、端口连接和 HTTPS 证书，了解下一步怎么排查。<br>
+  无需注册，诊断记录保存在本机。
+</p>
 
-[English](README_EN.md)
+<p align="center">
+  <a href="README_EN.md">English</a> ·
+  <a href="https://github.com/xiaoxuanxuan2233/NetCase/releases/tag/v0.1.0">发布说明</a> ·
+  <a href="#第一次使用">第一次使用</a> ·
+  <a href="#从源码运行">从源码运行</a>
+</p>
 
-**看清网络问题出在哪一步。**  
-*Understand your network, not just test it.*
+<p align="center">
+  <strong>下载 v0.1.0</strong><br>
+  <a href="https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0/NetCase-0.1.0-windows-x64.exe">Windows x64</a> &nbsp;·&nbsp;
+  <a href="https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0/NetCase-0.1.0-macos-arm64.dmg">macOS Apple Silicon</a> &nbsp;·&nbsp;
+  <a href="https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0/NetCase-0.1.0-macos-x64.dmg">macOS Intel</a> &nbsp;·&nbsp;
+  <a href="https://github.com/xiaoxuanxuan2233/NetCase/releases/download/v0.1.0/NetCase-0.1.0-linux-x64.AppImage">Linux x64</a>
+</p>
 
-NetCase 用来排查网站访问问题，分别检查 DNS、TCP、TLS 和 HTTP，并给出中文说明。支持 Ping、路由追踪、历史对比和报告导出。无需注册账号，诊断记录保存在本机。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagnosis-dark.jpg">
+  <img src="docs/images/diagnosis.jpg" width="100%" alt="NetCase 快速检查，输入网址后即可按回车或点击开始诊断">
+</picture>
 
-NetCase is a local network troubleshooting tool for DNS, TCP, TLS, HTTP, Ping, and traceroute. It provides Chinese explanations, diagnosis history, comparisons, and shareable reports. No account or cloud service is required.
+## 第一次使用
 
-## 运行方式
+1. **打开程序。** Windows 双击 EXE。macOS 打开 DMG，把 NetCase 拖入“应用程序”后启动。Linux 在文件属性中允许执行，再双击 AppImage。程序会自动打开浏览器。
+2. **输入地址。** 可以输入域名、IP 或完整网址。第一次试用可输入 `example.com`，保留“快速检查”，按回车即可。
+3. **查看结果。** 先看结论和下一步建议，再展开各项检查查看证据。需要时可以添加备注、导出报告，或在历史记录中选两次结果进行比较。
 
-当前版本：**v0.1.0-preview.2**。无需安装 Python、Node.js 或 Docker。
+右上角可切换中英文，程序会记住你的选择。诊断证据和分析结论保留中文。
 
-- **Windows**：双击下载的 EXE。
-- **macOS**：打开 DMG，把 NetCase 拖入 Applications，再打开应用。
-- **Linux**：在文件属性中允许作为程序执行，再双击 AppImage；也可在终端运行：
+<details>
+<summary>启动说明、文件校验与退出方法</summary>
 
-  ```bash
-  chmod +x NetCase-0.1.0-preview.2-linux-x64.AppImage
-  ./NetCase-0.1.0-preview.2-linux-x64.AppImage
-  ```
+下载后无需另装 Python、Node.js 或 Docker。服务只监听本机 `127.0.0.1`。Windows 版启动时会先解压内置组件，请稍候。
 
-启动后会自动打开浏览器，服务只监听本机 `127.0.0.1`。macOS / Linux 会显示启动控制窗口，关闭它或点击“退出 NetCase”即可停止服务；关闭浏览器不会退出程序。Windows EXE 会先解压内置组件，请等待浏览器打开。
+- **Windows** 关闭启动终端，或在该终端按 `Ctrl+C`。
+- **macOS 和 Linux** 关闭启动控制窗口，或点击“退出 NetCase”。
 
-Windows 程序未签名；macOS 应用使用临时签名，尚未完成 Developer ID 签名和 Apple 公证。Linux 包在 Ubuntu 22.04 上构建，需兼容的 glibc 和桌面环境；FUSE 不可用时可加 `--appimage-extract-and-run` 运行。各文件的 SHA-256 校验文件位于 [Release 页面](https://github.com/xiaoxuanxuan2233/NetCase/releases/tag/v0.1.0-preview.2)。
+只关闭浏览器会保留本地服务。Linux 也可以在终端启动。
 
-## 开始诊断
+```bash
+chmod +x NetCase-0.1.0-linux-x64.AppImage
+./NetCase-0.1.0-linux-x64.AppImage
+```
 
-1. 输入域名、IP 或完整 URL，例如 `example.com`。
-2. 选择检测模式，点击“开始诊断”。
-3. 查看结果说明，展开详细指标和原始证据。检测完成后可添加备注、导出报告，或在历史页面选择两条记录比较。
+Windows 程序未签名。macOS 应用使用临时签名，尚无 Developer ID 签名和 Apple 公证。Linux 包在 Ubuntu 22.04 上构建，需要兼容的 glibc 和桌面环境。FUSE 不可用时可加 `--appimage-extract-and-run` 运行。
+
+[SHA-256 校验文件与第三方声明](https://github.com/xiaoxuanxuan2233/NetCase/releases/tag/v0.1.0) · [校验命令](docs/NATIVE_PACKAGES.md#核对下载)
+
+</details>
+
+## 如何选择检测模式
 
 | 模式 | 检测内容 |
 | --- | --- |
@@ -45,7 +63,7 @@ Windows 程序未签名；macOS 应用使用临时签名，尚未完成 Develope
 | 完整诊断 · Full | 加上 HTTP、Ping 和路由追踪 |
 | 自定义 · Custom | 按需选择模块；域名连接检测会先解析 DNS |
 
-默认使用系统 DNS。需要比较公开 DNS 时再手动选择；检测路由器等私网设备时，需勾选“允许本地目标”。
+端口、超时、DNS 和网络备注都在“更多选项”里。默认使用系统 DNS。排查路由器等内网设备时，需勾选“允许检测本地网络目标”。收藏和草稿可从侧栏打开。
 
 ## 能查什么
 
@@ -61,6 +79,8 @@ Windows 程序未签名；macOS 应用使用临时签名，尚未完成 Develope
 历史记录可按目标和时间筛选，也可以选取两次检测进行比较。报告支持 Markdown、JSON 和 HTML。设置中可以切换深浅色主题、调整超时和默认检测模块。
 
 ## 怎样理解结果
+
+[一次实测中](docs/RELEASE_ACCEPTANCE.md)，两个 IPv4 地址都能连接，两个 IPv6 地址都没连上，网站返回了 HTTP 200。这说明当时可以通过 IPv4 打开连接。如果想继续排查 IPv6，可以换一个网络再测一次，对比两份记录。
 
 DNS、TCP、TLS 和 HTTP 分别检查网站访问的不同环节。DNS 解析成功、TCP 能连接，但 TLS 失败，说明 HTTPS 安全连接未能建立；收到 HTTP 503 则说明服务端已经回应，需要进一步检查网站服务状态。
 
@@ -81,9 +101,11 @@ HTTP 初始请求沿用本次 DNS 检测的地址，跨主机重定向会重新�
 
 导出时会删除或替换 URL 查询串、常见敏感字段和非公网 IP，分享前仍需检查目标和备注。**脱敏不可逆**：重新导入 JSON 只保存脱敏后的内容，并标为“用户导入”；隐藏的 IP 目标以 `redacted.invalid` 占位，不会恢复原始信息或重新检测。
 
+在历史页可分批导入整库报告：文件上限 64 MiB，每批最多 500 条且不超过 2 MiB；所有批次预检后再写入。写入中断可重试同一文件，已有 ID 会跳过；导入不覆盖已有备注，也不是跨批次事务。
+
 ## 从源码运行
 
-需要 Python **3.12+**、[uv](https://docs.astral.sh/uv/getting-started/installation/)、Node.js **22.12+** 和 npm。首次安装依赖需要联网。
+需要 Python **3.12+**、[uv](https://docs.astral.sh/uv/getting-started/installation/)、Node.js 和 npm。建议使用 Node.js **24.15 或更高的 24.x 版本**，也支持 22.22.2 及以上的 22.x 版本和 26+。首次安装依赖需要联网。
 
 下载或克隆源码后，在项目根目录执行：
 
@@ -155,4 +177,4 @@ npm run build
 
 前端使用 React、TypeScript 和 Vite，后端使用 FastAPI、Pydantic、asyncio 与 SQLite/SQLAlchemy。网络检测、分析规则和报告导出分别放在独立模块中。
 
-[架构与 API](docs/ARCHITECTURE.md) · [模块学习指南](docs/LEARNING.md) · [打包说明](docs/NATIVE_PACKAGES.md) · [贡献指南](CONTRIBUTING.md) · [安全说明](SECURITY.md) · [依赖与许可证](docs/DEPENDENCIES.md) · [更新记录](CHANGELOG.md) · [MIT License](LICENSE)
+[架构与 API](docs/ARCHITECTURE.md) · [模块学习指南](docs/LEARNING.md) · [打包说明](docs/NATIVE_PACKAGES.md) · [验收记录](docs/RELEASE_ACCEPTANCE.md) · [贡献指南](CONTRIBUTING.md) · [安全说明](SECURITY.md) · [依赖与许可证](docs/DEPENDENCIES.md) · [更新记录](CHANGELOG.md) · [MIT License](LICENSE)
