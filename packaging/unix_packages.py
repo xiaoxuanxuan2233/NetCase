@@ -50,11 +50,11 @@ def self_test(executable: Path, directory: Path, appimage: bool = False) -> None
     print("Packaged API, web UI, desktop startup and shutdown passed", flush=True)
 
 
-def dmg(app: Path, destination: Path) -> None:
+def dmg(app: Path, destination: Path, version: str) -> None:
     # Version the bundle before re-signing it with an ad-hoc signature.
     info = app / "Contents" / "Info.plist"
     data = plistlib.loads(info.read_bytes())
-    data.update(CFBundleShortVersionString="0.1.0", CFBundleVersion="0.1.0")
+    data.update(CFBundleShortVersionString=version, CFBundleVersion=version)
     info.write_bytes(plistlib.dumps(data))
     check(["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(app)])
     check(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app)])

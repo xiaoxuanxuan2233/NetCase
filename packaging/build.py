@@ -8,14 +8,18 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
+from third_party_notices import write_notices
 from unix_packages import appimage, dmg
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "release-dist"
 BUILD = ROOT / "build"
-VERSION = "0.1.0-preview.2"
+VERSION = tomllib.loads((ROOT / "backend" / "pyproject.toml").read_text(encoding="utf-8"))[
+    "project"
+]["version"]
 
 
 def platform_label() -> str:
@@ -41,6 +45,9 @@ def build() -> Path:
     macos = label.startswith("macos-")
     DIST.mkdir(exist_ok=True)
     BUILD.mkdir(exist_ok=True)
+    notices, excluded = write_notices(
+        ROOT, BUILD / "THIRD_PARTY_NOTICES.txt", desktop=not single_file
+    )
     command = [
         sys.executable,
         "-m",
@@ -64,7 +71,11 @@ def build() -> Path:
         f"{ROOT / 'frontend' / 'dist'}{os.pathsep}frontend/dist",
         "--add-data",
         f"{ROOT / 'LICENSE'}{os.pathsep}.",
+        "--add-data",
+        f"{notices}{os.pathsep}.",
     ]
+    for module in excluded:
+        command += ["--exclude-module", module]
     if macos:
         command += [
             "--windowed",
@@ -81,6 +92,7 @@ def build() -> Path:
     if not executable.is_file():
         raise RuntimeError("打包后没有找到 NetCase 可执行文件")
     filename = f"NetCase-{VERSION}-{label}"
+    shutil.copy2(notices, DIST / f"{filename}-THIRD_PARTY_NOTICES.txt")
     if single_file:
         # Keep the verified Windows build independent of the new desktop formats.
         with tempfile.TemporaryDirectory(prefix="NetCase package ") as temporary:
@@ -101,12 +113,14 @@ def build() -> Path:
         executable.replace(artifact)
     elif macos:
         artifact = DIST / f"{filename}.dmg"
-        dmg(DIST / "NetCase.app", artifact)
+        dmg(DIST / "NetCase.app", artifact, VERSION)
     else:
         artifact = DIST / f"{filename}.AppImage"
         appimage(folder, artifact)
     digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
-    (DIST / f"{artifact.name}.sha256").write_text(f"{digest}  {artifact.name}\n", encoding="ascii")
+    (DIST / f"{artifact.name}.sha256").write_text(
+        f"{digest}  {artifact.name}\n", encoding="ascii", newline="\n"
+    )
     print(f"Built and smoke-tested: {artifact}", flush=True)
     return artifact
 

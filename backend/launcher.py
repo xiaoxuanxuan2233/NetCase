@@ -3,10 +3,12 @@
 import argparse
 import asyncio
 import json
+import re
 import socket
 import sys
 import urllib.request
 import webbrowser
+from pathlib import Path
 
 import uvicorn
 
@@ -31,14 +33,33 @@ def smoke(url: str) -> None:
         page = response.read(128_000)
     if b'id="root"' not in page:
         raise RuntimeError("Frontend assets missing from package")
+    assets = re.findall(rb'(?:src|href)="(/assets/[a-zA-Z0-9._-]+)"', page)
+    if not all(any(path.endswith(ext) for path in assets) for ext in (b".js", b".css")):
+        raise RuntimeError("Frontend script or stylesheet missing from package")
+    for path in assets:
+        with urllib.request.urlopen(url + path.decode("ascii"), timeout=5) as response:  # noqa: S310
+            if not response.read(1):
+                raise RuntimeError("Empty frontend resource")
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle:
+        notices = (Path(bundle) / "THIRD_PARTY_NOTICES.txt").read_text(encoding="utf-8")
+        if not (Path(bundle) / "LICENSE").is_file() or not all(
+            name in notices for name in ("fastapi ", "Browser dependency: react ", "PyInstaller ")
+        ):
+            raise RuntimeError("Missing license or third-party notices")
 
 
 async def launch(port: int, self_test: bool, no_browser: bool) -> None:
     sock = loopback_socket(port)
     address = f"http://127.0.0.1:{sock.getsockname()[1]}"
     config = uvicorn.Config(
-        create_app(), log_level="warning", access_log=False,
-        loop="asyncio", http="h11", ws="none", lifespan="on",
+        create_app(),
+        log_level="warning",
+        access_log=False,
+        loop="asyncio",
+        http="h11",
+        ws="none",
+        lifespan="on",
     )
     server = uvicorn.Server(config)
     task = asyncio.create_task(server.serve(sockets=[sock]))
@@ -69,7 +90,9 @@ async def launch(port: int, self_test: bool, no_browser: bool) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="NetCase local network diagnostics")
-    parser.add_argument("--port", type=int, default=0, help="Local port; assigned automatically by default")
+    parser.add_argument(
+        "--port", type=int, default=0, help="Local port; assigned automatically by default"
+    )
     parser.add_argument("--self-test", action="store_true", help="Verify packaged API and UI")
     parser.add_argument("--no-browser", action="store_true", help="Do not open a browser")
     args = parser.parse_args()
