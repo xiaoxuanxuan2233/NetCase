@@ -1,12 +1,17 @@
 """Bounded, shell-free ICMP and route commands for one requested target."""
 
 import asyncio
+import ipaddress
 import re
 import shutil
 import sys
 import time
 
 from app.models.schemas import ModuleResult
+
+
+def _output_encoding() -> str:
+    return "oem" if sys.platform == "win32" else "utf-8"
 
 
 def _arguments(kind: str, host: str) -> list[str] | None:
@@ -53,14 +58,14 @@ async def diagnose(kind: str, host: str) -> ModuleResult:
                 error_type="COMMAND_TIMEOUT",
                 detail="系统检测工具超过运行时间限制，已停止。",
             )
-        text = stdout[:64_000].decode(errors="replace")
-        error = stderr[:2000].decode(errors="replace")
+        text = stdout[:64_000].decode(_output_encoding(), errors="replace")
+        error = stderr[:2000].decode(_output_encoding(), errors="replace")
         elapsed = round((time.perf_counter() - started) * 1000, 1)
         if kind == "ping":
             # Windows uses time<1ms or 时间=12ms; Linux/macOS use time=12.3 ms.
             samples = [
                 float(v.replace(",", "."))
-                for v in re.findall(r"(?:time|时间)\s*[=<]\s*([\d.,]+)\s*ms", text, flags=re.I)
+                for v in re.findall(r"(?:time|时间|時間)\s*[=<]\s*([\d.,]+)\s*ms", text, flags=re.I)
             ]
             evidence = {
                 "sent": 3,
@@ -97,14 +102,31 @@ async def diagnose(kind: str, host: str) -> ModuleResult:
             matched = re.match(r"^\s*(\d{1,2})\s+(.{1,300})$", line)
             if matched and 1 <= int(matched[1]) <= 16:
                 hops.append({"hop": int(matched[1]), "raw": matched[2].strip()})
+        destination = ipaddress.ip_address(host)
+        reached = False
+        for hop in hops:
+            if re.search(r"!\S|unreachable|reports:|无法|無法", hop["raw"], flags=re.I):
+                continue
+            for token in hop["raw"].split():
+                try:
+                    reached |= ipaddress.ip_address(token.strip("()[]")) == destination
+                except ValueError:
+                    continue
+        reached = reached and process.returncode == 0
         return ModuleResult(
             name="traceroute",
-            status="success" if hops else "warning",
+            status="success" if reached else "warning",
             duration_ms=elapsed,
-            error_type=None if hops else "ROUTE_NO_HOPS",
-            detail=f"系统工具记录了 {len(hops)} 跳。中间节点无回应不等于最终目标失败。",
+            error_type=None if reached else "ROUTE_INCOMPLETE" if hops else "ROUTE_NO_HOPS",
+            detail=f"系统工具记录了 {len(hops)} 跳。"
+            + (
+                "已观察到目标地址回应。"
+                if reached
+                else "未确认到达目标；请结合其他模块判断连通性。"
+            ),
             evidence={
                 "hops": hops,
+                "destination_reached": reached,
                 "exit_code": process.returncode,
                 "raw_excerpt": text[:2500] or error[:1000],
             },

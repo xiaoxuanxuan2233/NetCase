@@ -48,6 +48,7 @@ export interface Job {
 export interface Settings {
   timeout_seconds: number; default_mode: Mode; default_modules: ModuleName[];
   theme: 'system' | 'light' | 'dark';
+  language?: 'zh-CN' | 'en' | null;
 }
 export interface RecordPage { total: number; items: DiagnosisRecord[] }
 export interface Comparison {

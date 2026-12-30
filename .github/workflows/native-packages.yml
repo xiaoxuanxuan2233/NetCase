@@ -1,12 +1,11 @@
 name: Native packages
 
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
-      publish_preview:
-        description: 'Publish verified assets (add new files to an existing prerelease)'
-        type: boolean
-        default: false
       platforms:
         description: 'Platforms to build'
         type: choice
@@ -16,8 +15,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: native-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
+    if: >-
+      github.event_name != 'push' ||
+      startsWith(github.event.head_commit.message, 'release: NetCase v0.1.0 (')
     strategy:
       fail-fast: false
       matrix:
@@ -38,8 +44,8 @@ jobs:
         working-directory: backend
         run: |
           uv sync --locked
-          uv run --no-sync ruff check app tests ../packaging desktop.py
-          uv run --no-sync ruff format --check app tests ../packaging desktop.py
+          uv run --no-sync ruff check app tests ../packaging desktop.py launcher.py
+          uv run --no-sync ruff format --check app tests ../packaging desktop.py launcher.py
           uv run --no-sync pytest -q
       - name: Frontend test and build
         working-directory: frontend
@@ -62,14 +68,18 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: netcase-${{ matrix.runner }}
-          path: release-dist/NetCase-0.1.0-preview.2-*
+          path: release-dist/NetCase-*
           if-no-files-found: error
           retention-days: 14
 
   publish:
-    if: ${{ inputs.publish_preview == true }}
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository == 'xiaoxuanxuan2233/NetCase' &&
+      startsWith(github.event.head_commit.message, 'release: NetCase v0.1.0 (')
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -79,19 +89,40 @@ jobs:
           pattern: netcase-*
           path: release-dist
           merge-multiple: true
-      - name: Publish verified preview assets
+      - name: Publish verified release assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          version=$(python -c "import tomllib; print(tomllib.load(open('backend/pyproject.toml', 'rb'))['project']['version'])")
+          tag="v$version"
+          test "$tag" = v0.1.0
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; leaving its tag, notes and assets unchanged."
+            exit 0
+          fi
+          existing_tag=$(git ls-remote --tags origin "refs/tags/$tag")
+          if [ -n "$existing_tag" ]; then
+            echo "Tag $tag already exists without a release; refusing to reuse it automatically."
+            exit 1
+          fi
           release_notes="$RUNNER_TEMP/netcase-release-notes.md"
           cp docs/RELEASE_NOTES.md "$release_notes"
           printf '\nNative package build source: `%s`.\n' "$GITHUB_SHA" >> "$release_notes"
-          if gh release view v0.1.0-preview.2 >/dev/null 2>&1; then
-            gh release upload v0.1.0-preview.2 release-dist/*
-            gh release edit v0.1.0-preview.2 --notes-file "$release_notes"
-          else
-            gh release create v0.1.0-preview.2 release-dist/* \
-              --target "$GITHUB_SHA" --prerelease \
-              --title 'NetCase v0.1.0 Preview 2' \
-              --notes-file "$release_notes"
-          fi
+          assets=()
+          for platform in windows-x64.exe macos-x64.dmg macos-arm64.dmg linux-x64.AppImage; do
+            file="NetCase-$version-$platform"
+            notice="NetCase-$version-${platform%.*}-THIRD_PARTY_NOTICES.txt"
+            test -s "release-dist/$file"
+            test -s "release-dist/$notice"
+            grep -Fq 'Browser dependency: react ' "release-dist/$notice"
+            grep -Fq 'Python dependency: fastapi ' "release-dist/$notice"
+            (cd release-dist && sha256sum "$file" | diff - "$file.sha256" --strip-trailing-cr)
+            assets+=("release-dist/$file" "release-dist/$file.sha256" "release-dist/$notice")
+          done
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA"
+          gh release create "$tag" "${assets[@]}" \
+            --verify-tag --latest \
+            --title "NetCase $tag" --notes-file "$release_notes"

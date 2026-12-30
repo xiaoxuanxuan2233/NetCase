@@ -5,7 +5,7 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
   throw "请先安装 uv，并确认 Python 3.12+ 可用。详见 README.md。"
 }
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-  throw "请先安装 Node.js 22.12+（含 npm）。详见 README.md。"
+  throw "请先安装 Node.js 和 npm，建议使用 Node.js 24.15 或更高的 24.x 版本。详见 README.md。"
 }
 if ($Port -lt 1 -or $Port -gt 65535) { throw "端口必须在 1–65535 之间。" }
 Push-Location (Join-Path $root "frontend")

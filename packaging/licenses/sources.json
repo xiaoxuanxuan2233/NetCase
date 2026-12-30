@@ -1,0 +1,24 @@
+{
+  "python_minor": "3.12",
+  "tcl_tk_minors": ["8.6", "9.0", "9.1"],
+  "sources": [
+    {
+      "file": "Python-3.12.15-incorporated.rst",
+      "component": "CPython 3.12 incorporated software",
+      "source": "https://raw.githubusercontent.com/python/cpython/v3.12.15/Doc/license.rst",
+      "sha256": "341832873fd316a37927e79385093fbbfd40a467428480835fe435a80cadf4e5"
+    },
+    {
+      "file": "Tcl-8.6.15-license.terms",
+      "component": "Tcl 8.6",
+      "source": "https://raw.githubusercontent.com/tcltk/tcl/core-8-6-15/license.terms",
+      "sha256": "c0a69a2bfd757361ec7e6143973b103c90409316b49e9c88db26ad6388e79f16"
+    },
+    {
+      "file": "Tk-8.6.15-license.terms",
+      "component": "Tk 8.6",
+      "source": "https://raw.githubusercontent.com/tcltk/tk/core-8-6-15/license.terms",
+      "sha256": "2cde822b93ca16ae535c954b7dfe658b4ad10df2a193628d1b358f1765e8b198"
+    }
+  ]
+}

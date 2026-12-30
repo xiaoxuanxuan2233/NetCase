@@ -9,6 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.analyzers.rules import analyze
+from app.core.targets import addresses_allowed
 from app.diagnostics import commands, dns, http, tcp, tls
 from app.diagnostics.engine import overall, run, selected_modules
 from app.diagnostics.target import parse_target
@@ -49,7 +50,7 @@ def test_dns_failures_are_distinct(monkeypatch, rcode, error):
             "records": {"A": [], "AAAA": [], "CNAME": []},
             "rcode": rcode,
             "response_ms": None,
-            "errors": [],
+            "errors": ["TimeoutError"] if rcode is None else [],
         }
 
     monkeypatch.setattr(dns, "_resolve", fake)
@@ -113,6 +114,58 @@ def test_http_rejects_redirect_to_local_network(monkeypatch, allow_local):
     )
     assert result.error_type == "ADDRESS_BLOCKED"
     assert len(result.evidence["redirects"]) == 1
+    summary, conclusions = analyze([result])
+    assert "重定向" in summary and "没有收到响应头" not in summary
+    assert "本地" in conclusions[0].evidence[0]
+
+
+@pytest.mark.parametrize(
+    "target", ["224.0.0.1", "ff02::1", "::ffff:224.0.0.1", "::", "255.255.255.255"]
+)
+def test_non_host_addresses_are_never_probe_destinations(target, monkeypatch):
+    calls = []
+
+    async def unexpected(*args):
+        calls.append(args)
+
+    monkeypatch.setattr(commands, "diagnose", unexpected)
+    for allow_local in (False, True):
+        assert not addresses_allowed([target], allow_local)
+        request = DiagnosisInput(
+            target=target, mode="custom", modules=["ping"], allow_local=allow_local
+        )
+        result = asyncio.run(run(request))
+        assert result.status == "unsupported"
+        assert result.modules[0].error_type == "UNSUPPORTED_ADDRESS"
+        assert "单个" in result.summary
+        assert "勾选" not in str(result.conclusions)
+    assert not calls
+
+
+def test_dns_policy_checks_the_entire_answer_before_limiting_probes(monkeypatch):
+    async def mixed(*_):
+        ips = [f"93.184.215.{i}" for i in range(1, 5)] + ["192.168.1.1"]
+        return ModuleResult(name="dns", status="success", evidence={"records": {"A": ips}})
+
+    async def unexpected(*_):
+        raise AssertionError("Do not probe an incomplete selection from mixed DNS results")
+
+    monkeypatch.setattr(dns, "diagnose", mixed)
+    monkeypatch.setattr(tcp, "diagnose", unexpected)
+    result = asyncio.run(run(DiagnosisInput(target="example.com", mode="custom", modules=["tcp"])))
+    assert result.modules[1].error_type == "LOCAL_OPT_IN_REQUIRED"
+    assert result.status == "warning"
+
+
+def test_tcp_partial_result_names_only_the_families_with_evidence():
+    addresses = [
+        {"family": "IPv4", "status": "success"},
+        {"family": "IPv6", "status": "failed"},
+    ]
+    result = ModuleResult(name="tcp", status="warning", evidence={"addresses": addresses})
+    assert analyze([result])[0] == "本次 IPv4 连接成功，IPv6 连接未成功。"
+    result.evidence["addresses"].append({"family": "IPv6", "status": "success"})
+    assert analyze([result])[0] == "部分地址可以连接，部分连接失败。"
 
 
 def test_analysis_uses_evidence_and_specific_next_step():
@@ -210,6 +263,9 @@ def test_all_probes_reject_private_dns_without_opt_in(monkeypatch, module):
     result = asyncio.run(run(request))
     assert result.modules[1].status == "unsupported"
     assert result.modules[1].error_type == "LOCAL_OPT_IN_REQUIRED"
+    assert result.status == "warning"
+    assert "跳过" in result.summary
+    assert "允许检测本地网络目标" in result.conclusions[0].next_steps[0]
 
 
 def test_custom_tls_local_opt_in_uses_observed_address(monkeypatch):
@@ -337,3 +393,50 @@ def test_dns_wire_parser_reads_address_cname_and_rcode():
     assert dns._decode(failure, 1234)[0] == 3
     with pytest.raises(ValueError):
         dns._decode(packet, 9999)
+
+
+def test_inapplicable_modules_do_not_hide_missing_tools_or_later_errors():
+    modules = [
+        ModuleResult(name="dns", status="unsupported"),
+        ModuleResult(name="tcp", status="success"),
+    ]
+    assert overall(modules) == "success"
+    modules.append(ModuleResult(name="ping", status="unsupported", error_type="TOOL_NOT_FOUND"))
+    assert overall(modules) == "warning"
+    assert "未执行" in analyze(modules)[0]
+    modules[0] = ModuleResult(name="dns", status="warning", error_type="DNS_PARTIAL")
+    modules.append(ModuleResult(name="tls", status="failed", error_type="TLS_NAME_MISMATCH"))
+    assert "HTTPS" in analyze(modules)[0]
+
+
+@pytest.mark.parametrize(
+    "error,code",
+    [
+        (TimeoutError(), "HTTP_TIMEOUT"),
+        (ssl.SSLError(), "HTTP_TLS_FAILED"),
+        (ConnectionRefusedError(), "HTTP_CONNECT_FAILED"),
+    ],
+)
+def test_http_preserves_final_attempt_failure(monkeypatch, error, code):
+    calls = []
+
+    async def fail(url, address, timeout):
+        calls.append(address)
+        raise error
+
+    monkeypatch.setattr(http, "response_headers", fail)
+    addresses = ["1.1.1.1", "8.8.8.8"]
+    result = asyncio.run(http.diagnose("https://example.com", 1, False, "example.com", addresses))
+    assert calls == addresses and result.error_type == code
+
+
+def test_http_rejected_redirect_does_not_expose_credentials(monkeypatch):
+    async def redirect(*_):
+        return 302, {"location": "https://name:secret@example.org/path?token=hidden"}
+
+    monkeypatch.setattr(http, "response_headers", redirect)
+    result = asyncio.run(http.diagnose("https://example.com", 1, False, "example.com", ["1.1.1.1"]))
+    assert result.error_type == "HTTP_PROTOCOL"
+    assert "secret" not in str(result.evidence) and "hidden" not in str(result.evidence)
+    with pytest.raises(ValueError):
+        http.parse_url("https://example.com:0/")

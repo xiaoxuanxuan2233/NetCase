@@ -2,7 +2,7 @@
 
 from app.models.schemas import Conclusion, ModuleResult
 
-RULE_VERSION = "rules-1"
+RULE_VERSION = "rules-3"
 
 
 def analyze(modules: list[ModuleResult]) -> tuple[str, list[Conclusion]]:
@@ -35,18 +35,49 @@ def analyze(modules: list[ModuleResult]) -> tuple[str, list[Conclusion]]:
     tls = by_name.get("tls")
     http = by_name.get("http")
 
+    unsupported = [m.name.upper() for m in modules if m.error_type == "UNSUPPORTED_ADDRESS"]
+    if unsupported:
+        add(
+            "warning",
+            "确认",
+            "目标包含不指向单个设备的地址，已跳过连接检测。",
+            [f"未执行：{'、'.join(unsupported)}。"],
+            [],
+            ["请填写单个设备的 IP 地址或可解析到该设备的域名。"],
+            "组播、受限广播和未指定地址不能用来确认单台设备的连通性。",
+        )
+    blocked = [m.name.upper() for m in modules if m.error_type == "LOCAL_OPT_IN_REQUIRED"]
+    if blocked:
+        add(
+            "warning",
+            "确认",
+            "目标包含本地或特殊地址，已跳过连接检测。",
+            [f"未执行：{'、'.join(blocked)}。"],
+            [],
+            ["如需检查自己的设备，请在“更多选项”中勾选“允许检测本地网络目标”后重试。"],
+            "解析到 IP 地址只说明找到了地址，不能证明设备可以连接。",
+        )
     if dns and dns.status in {"failed", "warning"}:
         add(
             "error" if dns.status == "failed" else "warning",
             "确认",
-            "本次域名解析没有得到可连接的地址。",
+            {
+                "DNS_PARTIAL": "本次 DNS 查询只得到部分结果。",
+                "DNS_COMPARISON_FAILED": "本次 DNS 对比未获得完整结果。",
+                "DNS_RESOLUTION_FAILED": "本次 DNS 解析未完成。",
+            }.get(dns.error_type, "本次域名解析没有得到可连接的地址。"),
             [f"DNS：{dns.detail}"],
-            ["DNS 配置、解析器状态或目标域名可能有问题；无法据此判断网站服务器状态。"],
+            ["本次使用系统原生解析，无法提供完整的 DNS 报文证据。"]
+            if dns.evidence.get("server") == "system-native" and dns.status == "warning"
+            else ["DNS 配置、解析器状态或目标域名可能有问题；无法据此判断网站服务器状态。"],
             [
                 "核对域名拼写与系统 DNS 设置。",
                 "在明确同意向第三方发起查询后，可选择公开解析器作对比。",
             ],
-            "NXDOMAIN 表示解析器报告域名不存在；SERVFAIL 表示查询处理失败。"
+            "系统原生解析可能按本机策略筛选地址族，不能据此确认目标没有 AAAA 记录，"
+            "也不能确认 IPv6 连接正常；CNAME 和 RCODE 证据不可用。"
+            if dns.evidence.get("server") == "system-native"
+            else "NXDOMAIN 表示解析器报告域名不存在；SERVFAIL 表示查询处理失败。"
             "无地址记录也可能是查询成功但记录类型缺失。",
         )
     if dns and dns.evidence.get("comparison", {}).get("different_addresses"):
@@ -70,10 +101,18 @@ def analyze(modules: list[ModuleResult]) -> tuple[str, list[Conclusion]]:
             "连接失败不能仅凭一次测试归因于防火墙封锁。",
         )
     elif tcp and tcp.status == "warning":
+        attempts = tcp.evidence.get("addresses", [])
+        passed = {a["family"] for a in attempts if a.get("status") == "success"}
+        failed = {a["family"] for a in attempts if a.get("status") == "failed"}
+        title = "部分地址可以连接，部分连接失败。"
+        if passed == {"IPv4"} and failed == {"IPv6"}:
+            title = "本次 IPv4 连接成功，IPv6 连接未成功。"
+        elif passed == {"IPv6"} and failed == {"IPv4"}:
+            title = "本次 IPv6 连接成功，IPv4 连接未成功。"
         add(
             "warning",
             "确认",
-            "部分地址可以连接，部分连接失败。",
+            title,
             [f"TCP：{tcp.detail}"],
             ["不同 IP 或 IPv4/IPv6 路径的可达性可能不同。"],
             ["展开地址明细，核对失败的是哪个 IP 与地址族。"],
@@ -125,15 +164,38 @@ def analyze(modules: list[ModuleResult]) -> tuple[str, list[Conclusion]]:
                 ["查看重定向链与最终 URL。"],
                 "重定向可能导致请求到另一台主机。",
             )
+    elif http and http.error_type == "ADDRESS_BLOCKED":
+        add(
+            "error",
+            "确认",
+            "重定向目标未通过地址检查，已停止请求。"
+            if http.evidence.get("redirects")
+            else "目标未通过地址检查，已停止请求。",
+            [f"HTTP：{http.detail}"],
+            [],
+            ["核对网址和重定向记录，确认访问的是预期网站。"],
+            "即使允许访问本地设备，跨主机重定向也不能自动访问本地地址。",
+        )
     elif http and http.status == "failed":
         add(
             "error",
             "确认",
-            "HTTP 请求没有收到响应头。",
+            "HTTP 请求未能完成。",
             [f"HTTP：{http.detail}"],
             ["连接、TLS 或服务端响应阶段都可能发生错误。"],
             ["对照 DNS、TCP 和 TLS 模块查看故障出现在哪一层。"],
             "HTTP 计时仅到响应头，不包括下载正文。",
+        )
+    unavailable = [m for m in modules if m.error_type in {"TOOL_NOT_FOUND", "COMMAND_UNAVAILABLE"}]
+    if unavailable:
+        add(
+            "warning",
+            "确认",
+            "部分系统工具不可用，相关检测未执行。",
+            [f"{m.name.upper()}：{m.detail}" for m in unavailable],
+            [],
+            ["检查本机是否已安装相应工具，并确认当前用户有运行权限。"],
+            "本机无法运行检测工具，不能据此判断目标是否可达。",
         )
     if not conclusions:
         performed = [m for m in modules if m.status != "unsupported"]
@@ -141,7 +203,7 @@ def analyze(modules: list[ModuleResult]) -> tuple[str, list[Conclusion]]:
             add(
                 "success",
                 "确认",
-                "本次已选检测项目均通过。",
+                "本次适用的检测项目均通过。",
                 [f"{m.name.upper()}：{m.detail}" for m in performed[:6]],
                 [],
                 ["如网站仍不可用，请检查浏览器、代理、登录状态或应用层功能。"],
@@ -167,4 +229,7 @@ def analyze(modules: list[ModuleResult]) -> tuple[str, list[Conclusion]]:
                 ["更换适用模块后再试。"],
                 "不能从未执行的检查推断故障原因。",
             )
+    # A later connection failure should not be hidden behind a DNS comparison note.
+    priority = {"error": 0, "warning": 1, "info": 2, "success": 3}
+    conclusions.sort(key=lambda item: priority[item.level])
     return conclusions[0].title, conclusions

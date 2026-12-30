@@ -24,6 +24,7 @@ from app.models.schemas import (
     DiagnosisRecord,
     DraftInput,
     FavoriteInput,
+    LanguagePreference,
     NoteInput,
     ReportImport,
     Settings,
@@ -68,7 +69,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             async for chunk in request.stream():
                 size += len(chunk)
                 if size > MAX_BODY_BYTES:
-                    return JSONResponse({"detail": "导入文件不能超过 2 MiB"}, status_code=413)
+                    return JSONResponse({"detail": "单次请求不能超过 2 MiB"}, status_code=413)
                 chunks.append(chunk)
             request._body = b"".join(chunks)  # Replay the bounded body to FastAPI's parser.
         response = await call_next(request)
@@ -162,15 +163,21 @@ def create_app(database_url: str | None = None) -> FastAPI:
         return jobs[job_id]
 
     @app.get("/api/dashboard")
-    async def dashboard(days: int = Query(7, ge=1, le=30), offset: int = Query(0, ge=-840, le=840)):
+    async def dashboard(
+        days: int = Query(7, ge=1, le=30),
+        offset: int = Query(0, ge=-840, le=840),
+        saved_only: bool = False,
+    ):
         tz = timezone(timedelta(minutes=offset))
         today = datetime.now(tz).replace(hour=0, minute=0, second=0, microsecond=0)
         since = (today - timedelta(days=days - 1)).astimezone(UTC).isoformat()
         with sessions() as db:
-            rows = db.scalars(select(Record).where(Record.created_at >= since)).all()
-            result = summarize(
-                [DiagnosisRecord.model_validate(r.payload) for r in rows], days, offset
-            )
+            result = {}
+            if not saved_only:
+                rows = db.scalars(select(Record).where(Record.created_at >= since)).all()
+                result = summarize(
+                    [DiagnosisRecord.model_validate(r.payload) for r in rows], days, offset
+                )
             result["favorites"] = [
                 {"id": f.id, "target": f.target, "label": f.label}
                 for f in db.scalars(select(Favorite).order_by(Favorite.target)).all()
@@ -226,9 +233,14 @@ def create_app(database_url: str | None = None) -> FastAPI:
             db.commit()
 
     @app.post("/api/records/import", status_code=201)
-    async def import_records(body: ReportImport):
+    async def import_records(
+        body: ReportImport, response: Response, validate_only: bool = Query(False)
+    ):
         if any(r.created_at > datetime.now(UTC) + timedelta(minutes=5) for r in body.records):
             raise HTTPException(422, "检测时间不能在未来（允许 5 分钟时钟偏差）")
+        if validate_only:
+            response.status_code = 200
+            return {"validated": len(body.records), "imported": 0, "skipped": 0}
         with sessions() as db:
             ids = [r.id for r in body.records]
             existing = set(db.scalars(select(Record.id).where(Record.id.in_(ids))).all())
@@ -285,14 +297,22 @@ def create_app(database_url: str | None = None) -> FastAPI:
             stmt = stmt.where(Record.created_at >= since.astimezone(UTC).isoformat())
         if until:
             stmt = stmt.where(Record.created_at <= until.astimezone(UTC).isoformat())
+        ordered = stmt.order_by(Record.created_at.desc(), Record.id.desc())
         with sessions() as db:
-            rows = db.scalars(stmt.order_by(Record.created_at.desc())).all()
-        # Literal substring; a user-supplied '%' never becomes a SQL wildcard.
-        matched = [r for r in rows if target.casefold() in r.target.casefold()]
-        return {
-            "total": len(matched),
-            "items": [r.payload for r in matched[offset : offset + limit]],
-        }
+            # Do not deserialize every record and its full evidence to render one page.
+            if not target:
+                total = db.scalar(select(func.count()).select_from(stmt.subquery()))
+                rows = db.scalars(ordered.offset(offset).limit(limit)).all()
+            else:
+                # Keep literal Unicode case folding. SQL LIKE also treats % and _ as wildcards.
+                query = target.casefold()
+                pairs = db.execute(ordered.with_only_columns(Record.id, Record.target))
+                matched = [key for key, name in pairs if query in name.casefold()]
+                total = len(matched)
+                rows = db.scalars(
+                    ordered.where(Record.id.in_(matched[offset : offset + limit]))
+                ).all()
+            return {"total": total, "items": [r.payload for r in rows]}
 
     @app.get("/api/records/compare")
     async def compare_records(left: str, right: str):
@@ -414,9 +434,22 @@ def create_app(database_url: str | None = None) -> FastAPI:
             row = db.get(Preference, "settings")
             return Settings.model_validate(row.value if row else {}).model_dump(mode="json")
 
+    @app.patch("/api/settings")
+    async def update_language(value: LanguagePreference):
+        # The desktop app chooses a fresh port on startup. Browser storage is per origin.
+        with sessions() as db:
+            row = db.get(Preference, "settings")
+            data = {**(row.value if row else {}), "language": value.language}
+            db.merge(Preference(key="settings", value=data))
+            db.commit()
+        return value
+
     @app.put("/api/settings")
     async def update_settings(value: Settings):
         with sessions() as db:
+            if "language" not in value.model_fields_set:
+                row = db.get(Preference, "settings")
+                value.language = row.value.get("language") if row else None
             db.merge(Preference(key="settings", value=value.model_dump(mode="json")))
             db.commit()
         return value

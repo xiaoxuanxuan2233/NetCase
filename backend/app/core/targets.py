@@ -46,11 +46,25 @@ def normalize_target(value: str) -> str:
         raise ValueError(str(exc)) from None
 
 
-def addresses_allowed(addresses: list[str], allow_local: bool) -> bool:
-    """Reject an entire DNS answer set if any address needs an explicit local opt-in."""
+def address_block_reason(addresses: list[str], allow_local: bool) -> str | None:
+    """Check the entire answer set before selecting a bounded number of probes."""
+    if not addresses:
+        return "UNSUPPORTED_ADDRESS"
+    local = False
     try:
-        return bool(addresses) and all(
-            ipaddress.ip_address(address).is_global or allow_local for address in addresses
-        )
+        for address in addresses:
+            ip = ipaddress.ip_address(address)
+            if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+                ip = ip.ipv4_mapped
+            # A group, unspecified address or limited broadcast is never a single host.
+            if ip.is_multicast or ip.is_unspecified or str(ip) == "255.255.255.255":
+                return "UNSUPPORTED_ADDRESS"
+            if not ip.is_global or (isinstance(ip, ipaddress.IPv6Address) and ip.is_site_local):
+                local = True
     except ValueError:
-        return False
+        return "UNSUPPORTED_ADDRESS"
+    return "LOCAL_OPT_IN_REQUIRED" if local and not allow_local else None
+
+
+def addresses_allowed(addresses: list[str], allow_local: bool) -> bool:
+    return address_block_reason(addresses, allow_local) is None

@@ -2,20 +2,22 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Check, CircleHelp, TriangleAlert, X, XCircle } from 'lucide-react';
 import type { Status } from '../types';
 import { statusLabel } from '../services/format';
+import { useI18n } from '../i18n';
 
 export function Logo() {
-  return <div className="brand"><span className="brand-mark" aria-hidden="true">
-    <svg viewBox="0 0 40 40"><path d="M10 27V13l20 14V13M10 20h20" /></svg>
-  </span><span>netcase<span className="brand-dot">.</span></span></div>;
+  return <div className="brand"><img src="/favicon.svg" alt="" width="32" height="32" />NetCase</div>;
 }
 export function StatusPill({ status }: { status: Status }) {
+  const { t } = useI18n();
+  const english = { success: 'Passed', warning: 'Needs attention', failed: 'Failed', unsupported: 'Not tested' };
   const Icon = status === 'success' ? Check : status === 'warning' ? TriangleAlert
     : status === 'failed' ? XCircle : CircleHelp;
-  return <span className={`status-pill ${status}`}><Icon size={12} />{statusLabel[status]}</span>;
+  return <span className={`status-pill ${status}`}><Icon size={12} />{t(statusLabel[status], english[status])}</span>;
 }
 export function Dialog({ title, eyebrow, onClose, children, wide = false }: {
   title: string; eyebrow?: string; onClose: () => void; children: ReactNode; wide?: boolean;
 }) {
+  const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -29,7 +31,7 @@ export function Dialog({ title, eyebrow, onClose, children, wide = false }: {
     <div className="dialog-inner">
       <div className="dialog-heading"><div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}
         <h2 id="dialog-title">{title}</h2></div>
-        <button className="icon-button" onClick={onClose} aria-label="关闭窗口"><X size={20} /></button>
+        <button className="icon-button" onClick={onClose} aria-label={t('关闭窗口', 'Close dialog')}><X size={20} /></button>
       </div>{children}
     </div>
   </dialog>;

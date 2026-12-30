@@ -4,7 +4,7 @@ import asyncio
 import socket
 import ssl
 import time
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 
 from app.core.targets import addresses_allowed
 from app.models.schemas import ModuleResult
@@ -14,8 +14,13 @@ MAX_REDIRECTS = 5
 
 
 def safe_url(value: str) -> str:
-    parsed = urlsplit(value)
-    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+    try:
+        parsed = urlsplit(value)
+        if parsed.scheme not in {"https", "http"} or not parsed.hostname or "@" in parsed.netloc:
+            return "[invalid redirect]"
+        return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+    except ValueError:
+        return "[invalid redirect]"
 
 
 def parse_url(value: str) -> tuple[str, int, str, str]:
@@ -25,16 +30,16 @@ def parse_url(value: str) -> tuple[str, int, str, str]:
     if (
         parsed.scheme not in {"http", "https"}
         or not parsed.hostname
-        or (parsed.username or parsed.password)
+        or "@" in parsed.netloc
+        or parsed.port == 0
     ):
         raise ValueError("重定向目标必须是没有账号密码的 HTTP(S) URL")
     host = parsed.hostname.encode("idna").decode("ascii").lower()
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
-    path = parsed.path or "/"
+    # Encode IRI text without double-encoding existing escapes or URL delimiters.
+    path = quote(parsed.path or "/", safe="/%:@!$&'()*+,;=-._~")
     if parsed.query:
-        path += "?" + parsed.query
-    if "\r" in path or "\n" in path:
-        raise ValueError("非法路径字符")
+        path += "?" + quote(parsed.query, safe="/%?:@!$&'()*+,;=-._~")
     return host, port, parsed.scheme, path
 
 
@@ -42,7 +47,8 @@ async def addresses(host: str, port: int, timeout: float) -> list[str]:
     infos = await asyncio.wait_for(
         asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM), timeout
     )
-    return list(dict.fromkeys(info[4][0] for info in infos))[:8]
+    # The full set must pass address policy before the per-hop connection limit.
+    return list(dict.fromkeys(info[4][0] for info in infos))
 
 
 async def response_headers(url: str, address: str, timeout: float) -> tuple[int, dict[str, str]]:
@@ -117,14 +123,14 @@ async def diagnose(
                     detail="目标或重定向包含本地 / 特殊 IP。跨主机重定向不允许访问本地地址。",
                     evidence={"redirects": redirects},
                 )
-            for address in resolved[:4]:
+            candidates = resolved[:4]
+            for index, address in enumerate(candidates):
                 try:
                     status, headers = await response_headers(current, address, timeout)
                     break
                 except (OSError, TimeoutError):
-                    continue
-            else:
-                raise OSError("No address responded")
+                    if index == len(candidates) - 1:
+                        raise
             elapsed = round((time.perf_counter() - started) * 1000, 1)
             if status in {301, 302, 303, 307, 308} and headers.get("location"):
                 redirects.append({"url": safe_url(current), "status": status})

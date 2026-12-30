@@ -1,6 +1,7 @@
 import type { Comparison, DashboardData, DiagnosisInput, DiagnosisRecord, Draft, Favorite,
   Health, Job, RecordPage, Settings } from '../types';
 import { emptyDashboard } from './example';
+import { importReport } from './reportImport';
 
 declare global { interface Window { __NETCASE_PREVIEW__?: boolean } }
 export const isPreview = window.__NETCASE_PREVIEW__ === true;
@@ -41,9 +42,9 @@ export const api = {
     return isPreview ? Promise.resolve({ version: '0.1.0', platform: '浏览器预览', engine_available: false })
       : request('/health', { signal });
   },
-  dashboard(days: number, signal?: AbortSignal): Promise<DashboardData> {
+  dashboard(days: number, signal?: AbortSignal): Promise<Pick<DashboardData, 'favorites' | 'drafts'>> {
     if (isPreview) return Promise.resolve({ ...emptyDashboard(days), ...previewState() });
-    return request(`/dashboard?days=${days}&offset=${-new Date().getTimezoneOffset()}`, { signal });
+    return request('/dashboard?saved_only=true', { signal });
   },
   async favorite(target: string, label: string) {
     if (!isPreview) return request('/favorites', { method: 'POST', body: JSON.stringify({ target, label }) });
@@ -69,10 +70,8 @@ export const api = {
   },
   async importFile(file: File): Promise<{ imported: number; skipped: number }> {
     if (isPreview) throw new Error('报告导入需要启动本地版 NetCase');
-    if (file.size > 2 * 1024 * 1024) throw new Error('文件不能超过 2 MiB');
-    const body = await file.text();
-    try { JSON.parse(body); } catch { throw new Error('请选择有效的 JSON 报告'); }
-    return request('/records/import', { method: 'POST', body });
+    return importReport(file, (body, validateOnly) => request(
+      `/records/import${validateOnly ? '?validate_only=true' : ''}`, { method: 'POST', body }));
   },
   exportRecords() { return request<{ schema_version: 1; records: unknown[] }>('/records/export'); },
   async settings(): Promise<Settings> {
@@ -81,7 +80,11 @@ export const api = {
   },
   async saveSettings(value: Settings): Promise<Settings> {
     if (isPreview) { localStorage.setItem(previewSettingsKey, JSON.stringify(value)); return value; }
-    return request('/settings', { method: 'PUT', body: JSON.stringify(value) });
+    // Language is changed in the header, independent of the editable settings form.
+    return request('/settings', { method: 'PUT', body: JSON.stringify({ ...value, language: undefined }) });
+  },
+  async saveLanguage(language: NonNullable<Settings['language']>): Promise<void> {
+    if (!isPreview) await request('/settings', { method: 'PATCH', body: JSON.stringify({ language }) });
   },
   startDiagnosis(input: DiagnosisInput): Promise<{ id: string; status: string; modules: Job['modules'] }> {
     if (isPreview) return Promise.reject(new Error('请在本地启动完整版 NetCase 后执行真实诊断'));
@@ -89,6 +92,10 @@ export const api = {
   },
   job(id: string): Promise<Job> { return request(`/diagnoses/${encodeURIComponent(id)}`); },
   record(id: string): Promise<DiagnosisRecord> { return request(`/records/${encodeURIComponent(id)}`); },
+  async redactedRecord(id: string): Promise<DiagnosisRecord> {
+    const report = await request<{ records: DiagnosisRecord[] }>(`/records/${encodeURIComponent(id)}/report?format=json`);
+    return report.records[0];
+  },
   history(params: { target?: string; since?: string; until?: string; limit?: number; offset?: number } = {}): Promise<RecordPage> {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== '') query.set(key, String(value));

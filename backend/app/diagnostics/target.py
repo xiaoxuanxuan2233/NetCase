@@ -19,7 +19,11 @@ class Target:
 def parse_target(request: DiagnosisInput) -> Target:
     raw = request.target
     if "://" not in raw:
-        raw = f"https://[{raw}]" if ":" in raw and not raw.startswith("[") else f"https://{raw}"
+        try:
+            literal = ipaddress.ip_address(raw)
+        except ValueError:
+            literal = None
+        raw = f"https://[{raw}]" if literal and literal.version == 6 else f"https://{raw}"
     url = urlsplit(raw)
     host = url.hostname or ""
     try:
