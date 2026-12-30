@@ -60,7 +60,7 @@ export function HistoryPage({ onOpen, onCompare, onChange, refreshKey = 0, onImp
       <label className="date-input"><span>{t('从', 'From')}</span><input aria-label={t('起始日期', 'Start date')} type="date" value={from} onChange={e => { setFrom(e.target.value); setPage(0); }} /></label>
       <label className="date-input"><span>{t('到', 'To')}</span><input aria-label={t('结束日期', 'End date')} type="date" value={to} onChange={e => { setTo(e.target.value); setPage(0); }} /></label>
       {(from || to || search) && <button className="text-button" onClick={() => { setSearch(''); setFrom(''); setTo(''); setPage(0); }}>{t('清除筛选', 'Clear filters')}</button>}</div>
-      <div className="history-title"><div><span>{result ? t(`共 ${result.total} 条`, `${result.total} records`) : t('加载中…', 'Loading…')}</span></div>
+      <div className="history-title"><div><span>{result ? t(`共 ${result.total} 条`, result.total === 1 ? '1 record' : `${result.total} records`) : t('加载中…', 'Loading…')}</span></div>
         <span>{t('选择两条记录可对比', 'Select two records to compare')}</span></div>
       {language === 'en' && !!result?.items.length && <p className="form-hint">Original diagnostic evidence is shown in its recorded language.</p>}
       {error && <div className="history-error" role="alert">{error}<button className="text-button" onClick={() => setRevision(v => v + 1)}>{t('重试', 'Retry')}</button></div>}

@@ -335,6 +335,25 @@ describe('diagnosis flow', () => {
 });
 
 describe('history and result', () => {
+  it.each(['runtime', 'imported'] as const)('edits only locally measured targets and never reruns a %s result automatically', async source => {
+    vi.spyOn(api, 'dashboard').mockResolvedValue(emptyDashboard(7));
+    vi.spyOn(api, 'health').mockResolvedValue({ version: '0.1.0', platform: 'Windows', engine_available: true });
+    vi.spyOn(api, 'settings').mockResolvedValue({ ...settings, language: 'en' });
+    vi.spyOn(api, 'record').mockResolvedValue({ ...record, source });
+    vi.spyOn(api, 'history').mockResolvedValue({ total: 1, items: [{ ...record, source }] });
+    const start = vi.spyOn(api, 'startDiagnosis');
+    window.history.replaceState(null, '', '#/result/test-1');
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'View history' }));
+    expect(await screen.findByText('1 record')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Open example.com' }));
+    const action = source === 'runtime' ? 'Edit target' : 'New diagnosis';
+    await userEvent.click(await within(screen.getByRole('main')).findByRole('button', { name: action }));
+    expect(await screen.findByRole('textbox', { name: 'Domain, IP address or URL' }))
+      .toHaveValue(source === 'runtime' ? record.target : '');
+    expect(start).not.toHaveBeenCalled();
+  });
+
   it('loads history and filters by target', async () => {
     const history = vi.spyOn(api, 'history').mockResolvedValue({ total: 1, items: [record] });
     render(<HistoryPage onOpen={vi.fn()} onCompare={vi.fn()} onChange={vi.fn()} />);
@@ -366,7 +385,7 @@ describe('history and result', () => {
     const safe = { ...record, source: 'imported' as const, target: 'redacted.invalid' };
     vi.spyOn(api, 'redactedRecord').mockResolvedValue(safe);
     render(<DiagnosisResultPage record={{ ...safe, target: 'https://192.168.1.1/?key=secret' }}
-      onHistory={vi.fn()} onBack={vi.fn()} onUpdated={vi.fn()} />);
+      onHistory={vi.fn()} onEditTarget={vi.fn()} onUpdated={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: '复制结果摘要' }));
     expect(write).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('用户导入，未经重新检测\nredacted.invalid'));
     expect(write.mock.calls[0][0]).not.toMatch(/192\.168|secret/);
@@ -374,7 +393,7 @@ describe('history and result', () => {
 
   it('shows the rule evidence and exports through the redacted API', async () => {
     const report = vi.spyOn(api, 'downloadReport').mockResolvedValue();
-    render(<DiagnosisResultPage record={record} onHistory={vi.fn()} onBack={vi.fn()} onUpdated={vi.fn()} />);
+    render(<DiagnosisResultPage record={record} onHistory={vi.fn()} onEditTarget={vi.fn()} onUpdated={vi.fn()} />);
     expect(screen.getByText('本次检查已通过。')).toBeInTheDocument();
     expect(screen.getByText('DNS：获得 A 记录。')).toBeInTheDocument();
     await userEvent.click(screen.getByText('DNS'));
@@ -386,7 +405,8 @@ describe('history and result', () => {
 
   it('translates result controls while keeping the original measured evidence intact', async () => {
     localStorage.setItem('netcase.language', 'en');
-    render(<LanguageProvider><DiagnosisResultPage record={record} onHistory={vi.fn()} onBack={vi.fn()} onUpdated={vi.fn()} /></LanguageProvider>);
+    render(<LanguageProvider><DiagnosisResultPage record={record} onHistory={vi.fn()} onEditTarget={vi.fn()} onUpdated={vi.fn()} /></LanguageProvider>);
+    expect(screen.getByText('Rule version rules-1')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Diagnosis result' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy summary' })).toBeInTheDocument();
     expect(screen.getByText('本次已选检测项目均通过。')).toBeInTheDocument();

@@ -6,8 +6,8 @@ import type { DiagnosisRecord } from '../types';
 import { StatusPill } from '../components/Primitives';
 import { useI18n } from '../i18n';
 
-export function DiagnosisResultPage({ record: initial, onHistory, onBack, onUpdated }: {
-  record: DiagnosisRecord; onHistory: () => void; onBack: () => void;
+export function DiagnosisResultPage({ record: initial, onHistory, onEditTarget, onUpdated }: {
+  record: DiagnosisRecord; onHistory: () => void; onEditTarget: () => void;
   onUpdated: (record: DiagnosisRecord) => void;
 }) {
   const { language, t } = useI18n();
@@ -42,7 +42,8 @@ export function DiagnosisResultPage({ record: initial, onHistory, onBack, onUpda
     catch (e) { setMessage(e instanceof Error ? e.message : t('报告导出失败', 'Could not export the report.')); }
   }
   return <div className="interior-page result-page"><div className="interior-heading"><div>
-    <button className="text-button muted back-link" onClick={onBack}><ArrowLeft size={15} />{t('返回', 'Back')}</button>
+    <button className="text-button muted back-link" onClick={onEditTarget}><ArrowLeft size={15} />
+      {source ? t('新建诊断', 'New diagnosis') : t('修改目标', 'Edit target')}</button>
     <h1>{t('诊断结果', 'Diagnosis result')}</h1></div>
     <button className="button secondary" onClick={onHistory}>{t('查看历史记录', 'View history')}</button></div>
     {source && <div className="import-warning">{t('这份记录由用户导入。NetCase 没有重新检测或独立验证内容。', 'This record was imported. NetCase has not rerun or independently verified it.')}</div>}
@@ -51,7 +52,7 @@ export function DiagnosisResultPage({ record: initial, onHistory, onBack, onUpda
       <div className="result-hero-title"><div><h2>{record.summary}</h2><p>{record.target}</p></div></div>
       <div className="result-meta"><span>{formatDate(record.created_at, language)} {t('（本地时间）', '(local time)')}</span>
         <span>{modeName(record.mode, language)}</span><span>{t('总耗时', 'Duration')} {formatDuration(record.duration_ms)}</span>
-        <span>{t('规则版本', 'Rules')} {record.rule_version}</span></div></section>
+        <span>{t('规则版本', 'Rule version')} {record.rule_version}</span></div></section>
     <div className="result-columns"><div className="result-main">
       <section className="panel explanation-panel"><div className="panel-heading"><h2>{t('原因与建议', 'Findings and next steps')}</h2></div>
         {record.conclusions?.length ? <div className="conclusion-list">{record.conclusions.map((item, i) => <article key={i} className={`conclusion ${item.level}`}>

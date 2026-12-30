@@ -198,7 +198,8 @@ function NetCaseApp() {
           </div>}
         </> : location.view === 'result' ? selectedRecord && selectedRecord.id === location.id
           ? <DiagnosisResultPage key={selectedRecord.id} record={selectedRecord} onUpdated={record => { setSelectedRecord(record); setRevision(v => v + 1); }}
-            onBack={() => navigate('history')} onHistory={() => navigate('history')} />
+            onEditTarget={() => start(selectedRecord.source === 'runtime' ? selectedRecord.target : '')}
+            onHistory={() => navigate('history')} />
           : <div className="history-empty">{recordError ? <p role="alert">{recordError}</p> : t('正在加载诊断记录…', 'Loading record…')}
             <button className="text-button" onClick={() => navigate('history')}>{t('返回历史', 'Back to history')}</button></div>
         : location.view === 'history' ? <HistoryPage refreshKey={revision} onOpen={openRecord} onCompare={compare}
