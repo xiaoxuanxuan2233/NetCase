@@ -158,6 +158,12 @@ def pinned_notices(directory: Path) -> list[tuple[str, bytes]]:
     return notices
 
 
+def check_desktop_runtime(directory: Path, tcl: str, tk: str) -> None:
+    manifest = json.loads((directory / "sources.json").read_text(encoding="utf-8"))
+    if tcl != tk or tcl not in manifest["tcl_tk_minors"]:
+        raise RuntimeError(f"Review notices for Tcl {tcl} / Tk {tk} before packaging")
+
+
 def write_notices(root: Path, destination: Path, *, desktop: bool) -> tuple[Path, list[str]]:
     project = tomllib.loads((root / "backend" / "pyproject.toml").read_text(encoding="utf-8"))
     dependencies = python_dependencies(root / "backend" / "pyproject.toml")
@@ -220,12 +226,15 @@ def write_notices(root: Path, destination: Path, *, desktop: bool) -> tuple[Path
     if desktop:
         import tkinter
 
-        expected = json.loads((root / "packaging" / "licenses" / "sources.json").read_text())[
-            "tcl_tk_minor"
-        ]
-        if str(tkinter.TclVersion) != expected or str(tkinter.TkVersion) != expected:
-            raise RuntimeError("Audit Tcl/Tk notices for this desktop runtime before packaging")
+        check_desktop_runtime(
+            root / "packaging" / "licenses", str(tkinter.TclVersion), str(tkinter.TkVersion)
+        )
         interpreter = tkinter.Tcl()
+        print(
+            f"Verified desktop notices for Tcl {interpreter.eval('info patchlevel')} "
+            f"and Tk {tkinter.TkVersion}",
+            flush=True,
+        )
         sections.append(
             f"\nDesktop Tcl runtime: {interpreter.eval('info patchlevel')}\n"
             f"Tk: {tkinter.TkVersion}\n"
@@ -233,7 +242,7 @@ def write_notices(root: Path, destination: Path, *, desktop: bool) -> tuple[Path
         library = Path(interpreter.eval("info library"))
         for candidate in (
             library / "license.terms",
-            library.parent / f"tk{expected}" / "license.terms",
+            library.parent / f"tk{tkinter.TkVersion}" / "license.terms",
         ):
             if candidate.is_file():
                 add(

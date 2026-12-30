@@ -79,6 +79,14 @@ def test_notice_collection_rejects_missing_license():
         notices.distribution_notices(SimpleNamespace(files=[], metadata={"Name": "missing"}))
 
 
+def test_desktop_notices_accept_only_reviewed_tcl_tk_pairs():
+    for version in ("8.6", "9.0", "9.1"):
+        notices.check_desktop_runtime(packaging_dir / "licenses", version, version)
+    for tcl, tk in (("8.6", "9.0"), ("9.2", "9.2")):
+        with pytest.raises(RuntimeError, match="Review notices"):
+            notices.check_desktop_runtime(packaging_dir / "licenses", tcl, tk)
+
+
 def test_browser_notices_follow_locked_production_tree(tmp_path):
     root = {"dependencies": {"lib": "1"}, "devDependencies": {"linter": "1"}}
     (tmp_path / "package.json").write_text(json.dumps(root))

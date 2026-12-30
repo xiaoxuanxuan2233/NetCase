@@ -1,6 +1,6 @@
 {
   "python_minor": "3.12",
-  "tcl_tk_minor": "8.6",
+  "tcl_tk_minors": ["8.6", "9.0", "9.1"],
   "sources": [
     {
       "file": "Python-3.12.15-incorporated.rst",
